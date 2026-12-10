@@ -1,6 +1,6 @@
 import { Schema, model, models, type Model } from "mongoose";
 
-export type UserRole = "user" | "organizer" | "admin";
+export type UserRole = "user" |"admin";
 
 export interface IUser {
   name: string;

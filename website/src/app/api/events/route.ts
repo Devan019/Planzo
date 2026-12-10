@@ -5,25 +5,16 @@ import {
   UnauthorizedError,
 } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/mongoose";
-import { validateCreateEventInput } from "@/lib/events/validation";
+import {
+  buildUpcomingPublishedFilter,
+  fetchPaginatedEvents,
+} from "@/lib/events/query";
+import { serializeEvent } from "@/lib/events/serialize";
+import {
+  validateCreateEventInput,
+  validateListEventsQuery,
+} from "@/lib/events/validation";
 import { Event } from "@/models/event";
-
-interface SerializableEvent {
-  _id?: { toString(): string };
-  id?: string;
-  organizerId: { toString(): string } | string;
-  title: string;
-  description: string;
-  totalSpots: number;
-  availableSpots: number;
-  amount: number;
-  eventCode: string;
-  status: string;
-  startDate: Date | string;
-  endDate: Date | string;
-  createdAt?: Date | string;
-  updatedAt?: Date | string;
-}
 
 function isDuplicateKeyError(error: unknown): boolean {
   return (
@@ -75,33 +66,6 @@ function extractMongooseValidationErrors(
   }
 
   return null;
-}
-
-function toIsoString(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
-}
-
-function serializeEvent(event: SerializableEvent) {
-  const id = event._id ? event._id.toString() : (event.id ?? "");
-
-  return {
-    id,
-    organizerId:
-      typeof event.organizerId === "string"
-        ? event.organizerId
-        : event.organizerId.toString(),
-    title: event.title,
-    description: event.description,
-    totalSpots: event.totalSpots,
-    availableSpots: event.availableSpots,
-    amount: event.amount,
-    eventCode: event.eventCode,
-    status: event.status,
-    startDate: toIsoString(event.startDate),
-    endDate: toIsoString(event.endDate),
-    ...(event.createdAt ? { createdAt: toIsoString(event.createdAt) } : {}),
-    ...(event.updatedAt ? { updatedAt: toIsoString(event.updatedAt) } : {}),
-  };
 }
 
 /**
