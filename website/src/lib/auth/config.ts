@@ -1,6 +1,6 @@
-import type { NextAuthConfig, Session, User as AuthUser } from "next-auth";
-import type { JWT } from "next-auth/jwt";
+import type { NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import { edgeAuthConfig } from "@/lib/auth/edge-config";
 import { verifyPassword } from "@/lib/auth/password";
 import { validateLoginInput } from "@/lib/auth/validation";
 import { connectToDatabase } from "@/lib/db/mongoose";
@@ -57,12 +57,7 @@ export async function authorizeCredentials(
 }
 
 export const authConfig = {
-  session: {
-    strategy: "jwt",
-  },
-  pages: {
-    signIn: "/login",
-  },
+  ...edgeAuthConfig,
   providers: [
     Credentials({
       name: "Credentials",
@@ -73,62 +68,4 @@ export const authConfig = {
       authorize: authorizeCredentials,
     }),
   ],
-  callbacks: {
-    jwt({
-      token,
-      user,
-      trigger,
-      session,
-    }: {
-      token: JWT;
-      user?: AuthUser;
-      account?: unknown;
-      trigger?: "signIn" | "signUp" | "update";
-      session?: unknown;
-    }): JWT {
-      if (user) {
-        token.id = user.id ?? token.sub;
-        token.role = user.role ?? "user";
-        if (user.email) {
-          token.email = user.email;
-        }
-        if (user.name) {
-          token.name = user.name;
-        }
-      }
-
-      if (
-        trigger === "update" &&
-        typeof session === "object" &&
-        session !== null &&
-        "name" in session &&
-        typeof session.name === "string" &&
-        session.name.trim().length > 0
-      ) {
-        token.name = session.name.trim();
-      }
-
-      return token;
-    },
-    session({
-      session,
-      token,
-    }: {
-      session: Session;
-      token: JWT;
-    }): Session {
-      if (session.user) {
-        session.user.id = token.id ?? token.sub ?? "";
-        session.user.role = token.role ?? "user";
-        if (token.email) {
-          session.user.email = token.email;
-        }
-        if (token.name) {
-          session.user.name = token.name;
-        }
-      }
-
-      return session;
-    },
-  },
 } satisfies NextAuthConfig;
