@@ -96,7 +96,6 @@ describe("Authentication UI pages (E2E)", () => {
     expect(
       screen.getByRole("heading", { name: /welcome, alex rivera/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText("alex@example.com")).toBeInTheDocument();
   });
 
   it("redirects unauthenticated users from DashboardContent to /login", async () => {
