@@ -7,8 +7,8 @@ import { signOut, useSession } from "next-auth/react";
 
 function getNavLinkClasses(isActive: boolean): string {
   return isActive
-    ? "rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-    : "rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
+    ? "rounded-xl bg-surface-muted px-3.5 py-2 text-sm font-medium text-foreground transition-colors"
+    : "rounded-xl px-3.5 py-2 text-sm font-medium text-muted transition-colors hover:bg-surface-muted/70 hover:text-foreground";
 }
 
 interface NavLinksProps {
@@ -48,8 +48,8 @@ function NavLinks({
         <div
           role="status"
           aria-label="Loading session"
-          className={`animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-800 ${
-            isMobile ? "h-9 w-full" : "h-8 w-36"
+          className={`rounded-xl border border-border bg-surface-muted ${
+            isMobile ? "h-9 w-full" : "h-8 w-32"
           }`}
         />
       ) : isAuthenticated ? (
@@ -62,8 +62,8 @@ function NavLinks({
             Dashboard
           </Link>
           <span
-            className={`text-sm font-medium text-zinc-700 dark:text-zinc-300 ${
-              isMobile ? "px-3 py-1.5" : "px-2"
+            className={`inline-flex items-center rounded-xl border border-border bg-surface text-sm font-medium text-foreground ${
+              isMobile ? "px-3.5 py-2" : "px-3 py-1.5"
             }`}
           >
             {displayName}
@@ -72,7 +72,7 @@ function NavLinks({
             type="button"
             disabled={isLoggingOut}
             onClick={onLogout}
-            className={`rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800 ${
+            className={`rounded-xl border border-border bg-surface px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60 ${
               isMobile ? "text-left" : ""
             }`}
           >
@@ -91,7 +91,7 @@ function NavLinks({
           <Link
             href="/register"
             onClick={onNavigate}
-            className={getNavLinkClasses(pathname === "/register")}
+            className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
           >
             Register
           </Link>
@@ -127,17 +127,23 @@ export function Navbar() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+    <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-xs">
       <nav
         aria-label="Primary"
-        className="mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-3 sm:px-6"
+        className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-3.5 sm:px-8"
       >
         <Link
           href="/"
           onClick={closeMenu}
-          className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
+          className="inline-flex items-center gap-2.5 text-xl font-medium tracking-tight text-foreground"
         >
-          Planzo
+          <span
+            aria-hidden="true"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-xs font-semibold text-white"
+          >
+            P
+          </span>
+          <span className="font-serif">Planzo</span>
         </Link>
 
         <button
@@ -145,7 +151,7 @@ export function Navbar() {
           aria-label="Toggle navigation menu"
           aria-expanded={isMenuOpen}
           onClick={() => setIsMenuOpen((prev) => !prev)}
-          className="inline-flex items-center justify-center rounded-lg border border-zinc-200 p-2 text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800 md:hidden"
+          className="inline-flex items-center justify-center rounded-xl border border-border bg-surface p-2 text-foreground transition-colors hover:bg-surface-muted md:hidden"
         >
           <svg
             aria-hidden="true"
@@ -153,7 +159,7 @@ export function Navbar() {
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth={2}
+            strokeWidth={1.75}
             strokeLinecap="round"
             strokeLinejoin="round"
           >
@@ -181,7 +187,7 @@ export function Navbar() {
       {isMenuOpen ? (
         <div
           data-testid="mobile-nav-menu"
-          className="border-t border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950 md:hidden"
+          className="border-t border-border bg-background px-4 py-4 md:hidden"
         >
           <div className="flex flex-col gap-2">
             <NavLinks

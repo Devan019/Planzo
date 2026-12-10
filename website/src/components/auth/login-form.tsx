@@ -54,19 +54,22 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
     <form
       noValidate
       onSubmit={handleSubmit}
-      className="flex w-full flex-col gap-4"
+      className="flex w-full flex-col gap-5"
     >
       {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/60 dark:text-rose-300"
+          className="rounded-xl border border-rose-200 bg-danger-soft px-4 py-3 text-sm text-danger"
         >
           {error}
         </div>
       ) : null}
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="login-email" className="text-sm font-medium">
+        <label
+          htmlFor="login-email"
+          className="text-sm font-medium text-foreground"
+        >
           Email
         </label>
         <input
@@ -76,12 +79,15 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
           autoComplete="email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+          className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/15"
         />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="login-password" className="text-sm font-medium">
+        <label
+          htmlFor="login-password"
+          className="text-sm font-medium text-foreground"
+        >
           Password
         </label>
         <input
@@ -91,14 +97,14 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
           autoComplete="current-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+          className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/15"
         />
       </div>
 
       <button
         type="submit"
         disabled={isSubmitting}
-        className="mt-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+        className="mt-1 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isSubmitting ? "Signing in..." : "Sign in"}
       </button>

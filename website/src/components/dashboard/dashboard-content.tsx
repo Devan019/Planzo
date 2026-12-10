@@ -1,6 +1,48 @@
 import { redirect } from "next/navigation";
+import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { getCurrentUser } from "@/lib/auth/session";
+
+const KANBAN_COLUMNS = [
+  {
+    title: "Planning",
+    count: 2,
+    cards: [
+      {
+        title: "Design Review Meetup",
+        category: "Community",
+        meta: "Drafting schedule & venue notes",
+      },
+      {
+        title: "Q1 Product Summit",
+        category: "Keynote",
+        meta: "Confirming speaker lineup",
+      },
+    ],
+  },
+  {
+    title: "In Progress",
+    count: 1,
+    cards: [
+      {
+        title: "Engineering Workshop",
+        category: "Workshop",
+        meta: "Preparing registration & seating",
+      },
+    ],
+  },
+  {
+    title: "Ready",
+    count: 1,
+    cards: [
+      {
+        title: "Foundation Workspace",
+        category: "System",
+        meta: "Auth.js JWT session & health checks active",
+      },
+    ],
+  },
+] as const;
 
 export async function DashboardContent() {
   const user = await getCurrentUser();
@@ -8,31 +50,28 @@ export async function DashboardContent() {
     redirect("/login");
   }
 
+  const displayName = user.name || user.email;
+
   return (
-    <section className="w-full max-w-3xl rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <StatusBadge label="Authenticated Session" variant="success" />
-        <span className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-          Role: {user.role}
-        </span>
-      </div>
+    <div className="flex w-full max-w-6xl flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
+      <DashboardSidebar userName={displayName} userRole={user.role} />
 
-      <h1 className="mt-6 text-3xl font-semibold tracking-tight">
-        Welcome, {user.name || user.email}
-      </h1>
-      <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-        Signed in as <span className="font-medium">{user.email}</span>.
-      </p>
+      <div className="flex min-w-0 flex-1 flex-col gap-6">
+        <section className="rounded-2xl border border-border bg-surface p-6 shadow-[0_1px_3px_rgba(41,37,36,0.04)] sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="rounded-full border border-border bg-surface-muted px-3 py-1 font-mono text-xs font-medium uppercase tracking-wider text-muted">
+              Role: {user.role}
+            </span>
+          </div>
 
-      <div className="mt-8 rounded-xl border border-zinc-200 bg-zinc-50 p-5 dark:border-zinc-800 dark:bg-zinc-950/60">
-        <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-          Dashboard Overview
-        </h2>
-        <p className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
-          This protected workspace is ready for upcoming Event Management
-          modules.
-        </p>
+          <h1 className="mt-5 font-serif text-3xl font-medium tracking-tight text-foreground">
+            Welcome, {displayName}
+          </h1>
+          
+        </section>
+
+        
       </div>
-    </section>
+    </div>
   );
 }

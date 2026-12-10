@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type StatusVariant = "neutral" | "success" | "warning" | "error";
+export type StatusVariant = "neutral" | "info" | "success" | "warning" | "error";
 
 export interface StatusBadgeProps {
   label: string;
@@ -9,25 +9,23 @@ export interface StatusBadgeProps {
 }
 
 const VARIANT_STYLES: Record<StatusVariant, string> = {
-  neutral:
-    "border-zinc-200 bg-zinc-100 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200",
-  success:
-    "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-300",
-  warning:
-    "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/60 dark:text-amber-300",
-  error:
-    "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/60 dark:text-rose-300",
+  neutral: "border-border bg-zinc-100 text-foreground",
+  info: "border-primary/25 bg-primary-soft text-primary",
+  success: "border-emerald-200/80 bg-emerald-50 text-emerald-900",
+  warning: "border-amber-200/80 bg-amber-50 text-amber-900",
+  error: "border-rose-200/80 bg-rose-50 text-danger",
 };
 
 const DOT_STYLES: Record<StatusVariant, string> = {
-  neutral: "bg-zinc-500",
-  success: "bg-emerald-500",
-  warning: "bg-amber-500",
-  error: "bg-rose-500",
+  neutral: "bg-muted",
+  info: "bg-primary",
+  success: "bg-emerald-600",
+  warning: "bg-amber-600",
+  error: "bg-danger",
 };
 
 /**
- * Displays a semantic status pill for system readiness and module states.
+ * Displays a calm, semantic status pill for system readiness and module states.
  */
 export function StatusBadge({
   label,
@@ -42,7 +40,7 @@ export function StatusBadge({
       {icon ?? (
         <span
           aria-hidden="true"
-          className={`h-2 w-2 rounded-full ${DOT_STYLES[variant]}`}
+          className={`h-1.5 w-1.5 rounded-full ${DOT_STYLES[variant]}`}
         />
       )}
       <span>{label}</span>
