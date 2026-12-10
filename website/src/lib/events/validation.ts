@@ -1,3 +1,5 @@
+import { EVENT_STATUSES, type EventStatus } from "@/models/event";
+
 export interface CreateEventInput {
   organizerId: string;
   title: string;
@@ -7,6 +9,18 @@ export interface CreateEventInput {
   eventCode: string;
   startDate: Date;
   endDate: Date;
+}
+
+export interface UpdateEventInput {
+  title?: string;
+  description?: string;
+  totalSpots?: number;
+  availableSpots?: number;
+  amount?: number;
+  eventCode?: string;
+  status?: EventStatus;
+  startDate?: Date;
+  endDate?: Date;
 }
 
 export type EventValidationResult<T> =
@@ -109,6 +123,56 @@ function parseRequiredDate(
   return { error: `${fieldLabel} must be a valid date.` };
 }
 
+function validateTotalSpotsField(value: unknown): {
+  value?: number;
+  error?: string;
+} {
+  if (value === undefined || value === null) {
+    return { error: "Total spots is required." };
+  }
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return { error: "Total spots must be a valid number." };
+  }
+  if (!Number.isInteger(value) || value <= 0) {
+    return { error: "Total spots must be a whole number greater than 0." };
+  }
+  return { value };
+}
+
+function validateAvailableSpotsField(value: unknown): {
+  value?: number;
+  error?: string;
+} {
+  if (value === undefined || value === null) {
+    return { error: "Available spots is required." };
+  }
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return { error: "Available spots must be a valid number." };
+  }
+  if (!Number.isInteger(value) || value < 0) {
+    return {
+      error: "Available spots must be a whole number of 0 or greater.",
+    };
+  }
+  return { value };
+}
+
+function validateAmountField(value: unknown): {
+  value?: number;
+  error?: string;
+} {
+  if (value === undefined || value === null) {
+    return { error: "Amount is required." };
+  }
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return { error: "Amount must be a valid number." };
+  }
+  if (value < 0) {
+    return { error: "Amount must be 0 or greater." };
+  }
+  return { value };
+}
+
 /**
  * Validates and normalizes event creation input while stripping unexpected fields.
  */
@@ -150,33 +214,14 @@ export function validateCreateEventInput(
     errors.description = descriptionResult.error;
   }
 
-  let validatedTotalSpots: number | undefined;
-  if (input.totalSpots === undefined || input.totalSpots === null) {
-    errors.totalSpots = "Total spots is required.";
-  } else if (
-    typeof input.totalSpots !== "number" ||
-    !Number.isFinite(input.totalSpots)
-  ) {
-    errors.totalSpots = "Total spots must be a valid number.";
-  } else if (!Number.isInteger(input.totalSpots) || input.totalSpots <= 0) {
-    errors.totalSpots =
-      "Total spots must be a whole number greater than 0.";
-  } else {
-    validatedTotalSpots = input.totalSpots;
+  const totalSpotsResult = validateTotalSpotsField(input.totalSpots);
+  if (totalSpotsResult.error) {
+    errors.totalSpots = totalSpotsResult.error;
   }
 
-  let validatedAmount: number | undefined;
-  if (input.amount === undefined || input.amount === null) {
-    errors.amount = "Amount is required.";
-  } else if (
-    typeof input.amount !== "number" ||
-    !Number.isFinite(input.amount)
-  ) {
-    errors.amount = "Amount must be a valid number.";
-  } else if (input.amount < 0) {
-    errors.amount = "Amount must be 0 or greater.";
-  } else {
-    validatedAmount = input.amount;
+  const amountResult = validateAmountField(input.amount);
+  if (amountResult.error) {
+    errors.amount = amountResult.error;
   }
 
   const eventCodeResult = validateRequiredText(
@@ -211,8 +256,8 @@ export function validateCreateEventInput(
     !organizerIdResult.value ||
     !titleResult.value ||
     !descriptionResult.value ||
-    validatedTotalSpots === undefined ||
-    validatedAmount === undefined ||
+    totalSpotsResult.value === undefined ||
+    amountResult.value === undefined ||
     !eventCodeResult.value ||
     !startDateResult.date ||
     !endDateResult.date
@@ -226,13 +271,162 @@ export function validateCreateEventInput(
       organizerId: organizerIdResult.value,
       title: titleResult.value,
       description: descriptionResult.value,
-      totalSpots: validatedTotalSpots,
-      amount: validatedAmount,
+      totalSpots: totalSpotsResult.value,
+      amount: amountResult.value,
       eventCode: eventCodeResult.value.toUpperCase(),
       startDate: startDateResult.date,
       endDate: endDateResult.date,
     },
   };
+}
+
+/**
+ * Validates and normalizes partial event update input while stripping immutable or unexpected fields.
+ */
+export function validateUpdateEventInput(
+  input: unknown,
+): EventValidationResult<UpdateEventInput> {
+  if (!isRecord(input)) {
+    return {
+      success: false,
+      errors: { form: "Invalid event payload." },
+    };
+  }
+
+  const errors: Record<string, string> = {};
+  const data: UpdateEventInput = {};
+  let hasUpdatableField = false;
+
+  if ("title" in input && input.title !== undefined) {
+    hasUpdatableField = true;
+    const result = validateRequiredText(input.title, "Title", MAX_TITLE_LENGTH);
+    if (result.error) {
+      errors.title = result.error;
+    } else if (result.value !== undefined) {
+      data.title = result.value;
+    }
+  }
+
+  if ("description" in input && input.description !== undefined) {
+    hasUpdatableField = true;
+    const result = validateRequiredText(
+      input.description,
+      "Description",
+      MAX_DESCRIPTION_LENGTH,
+    );
+    if (result.error) {
+      errors.description = result.error;
+    } else if (result.value !== undefined) {
+      data.description = result.value;
+    }
+  }
+
+  if ("totalSpots" in input && input.totalSpots !== undefined) {
+    hasUpdatableField = true;
+    const result = validateTotalSpotsField(input.totalSpots);
+    if (result.error) {
+      errors.totalSpots = result.error;
+    } else if (result.value !== undefined) {
+      data.totalSpots = result.value;
+    }
+  }
+
+  if ("availableSpots" in input && input.availableSpots !== undefined) {
+    hasUpdatableField = true;
+    const result = validateAvailableSpotsField(input.availableSpots);
+    if (result.error) {
+      errors.availableSpots = result.error;
+    } else if (result.value !== undefined) {
+      data.availableSpots = result.value;
+    }
+  }
+
+  if ("amount" in input && input.amount !== undefined) {
+    hasUpdatableField = true;
+    const result = validateAmountField(input.amount);
+    if (result.error) {
+      errors.amount = result.error;
+    } else if (result.value !== undefined) {
+      data.amount = result.value;
+    }
+  }
+
+  if ("eventCode" in input && input.eventCode !== undefined) {
+    hasUpdatableField = true;
+    const result = validateRequiredText(
+      input.eventCode,
+      "Event code",
+      MAX_EVENT_CODE_LENGTH,
+    );
+    if (result.error) {
+      errors.eventCode = result.error;
+    } else if (result.value !== undefined) {
+      data.eventCode = result.value.toUpperCase();
+    }
+  }
+
+  if ("status" in input && input.status !== undefined) {
+    hasUpdatableField = true;
+    if (typeof input.status !== "string") {
+      errors.status = `Status must be one of: ${EVENT_STATUSES.join(", ")}.`;
+    } else {
+      const trimmedStatus = input.status.trim();
+      if ((EVENT_STATUSES as readonly string[]).includes(trimmedStatus)) {
+        data.status = trimmedStatus as EventStatus;
+      } else {
+        errors.status = `Status must be one of: ${EVENT_STATUSES.join(", ")}.`;
+      }
+    }
+  }
+
+  if ("startDate" in input && input.startDate !== undefined) {
+    hasUpdatableField = true;
+    const result = parseRequiredDate(input.startDate, "Start date");
+    if (result.error) {
+      errors.startDate = result.error;
+    } else if (result.date) {
+      data.startDate = result.date;
+    }
+  }
+
+  if ("endDate" in input && input.endDate !== undefined) {
+    hasUpdatableField = true;
+    const result = parseRequiredDate(input.endDate, "End date");
+    if (result.error) {
+      errors.endDate = result.error;
+    } else if (result.date) {
+      data.endDate = result.date;
+    }
+  }
+
+  if (!hasUpdatableField) {
+    return {
+      success: false,
+      errors: { form: "At least one updatable field must be provided." },
+    };
+  }
+
+  if (
+    data.startDate &&
+    data.endDate &&
+    data.endDate.getTime() <= data.startDate.getTime()
+  ) {
+    errors.endDate = "End date must be after start date.";
+  }
+
+  if (
+    data.totalSpots !== undefined &&
+    data.availableSpots !== undefined &&
+    data.availableSpots > data.totalSpots
+  ) {
+    errors.availableSpots = "Available spots cannot exceed total spots.";
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { success: false, errors };
+  }
+
+  return { success: true, data };
 }
 
 /**

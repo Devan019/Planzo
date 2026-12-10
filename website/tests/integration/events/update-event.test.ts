@@ -131,10 +131,13 @@ describe("PUT /api/events/:id", () => {
     dbRecord = createStoredEvent();
 
     mockAuth.mockResolvedValue({
-      id: "admin_001",
-      name: "Admin User",
-      email: "admin@planzo.test",
-      role: "admin",
+      user: {
+        id: "admin_001",
+        name: "Admin User",
+        email: "admin@planzo.test",
+        role: "admin",
+      },
+      expires: new Date(Date.now() + 3600_000).toISOString(),
     });
     mockConnectToDatabase.mockResolvedValue({});
     mockFindOne.mockResolvedValue(null);
@@ -241,10 +244,13 @@ describe("PUT /api/events/:id", () => {
   it("returns 403 Forbidden for non-admin users without hitting the database", async () => {
     for (const role of ["user", "organizer"]) {
       mockAuth.mockResolvedValue({
-        id: "user_001",
-        name: "Non Admin",
-        email: "user@planzo.test",
-        role,
+        user: {
+          id: "user_001",
+          name: "Non Admin",
+          email: "user@planzo.test",
+          role,
+        },
+        expires: new Date(Date.now() + 3600_000).toISOString(),
       });
 
       const response = await PUT(

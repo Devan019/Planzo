@@ -5,6 +5,7 @@ import {
   validateCreateEventInput,
   validateListEventsQuery,
   validateSearchEventsQuery,
+  validateUpdateEventInput,
 } from "@/lib/events/validation";
 
 const VALID_PAYLOAD = {
@@ -318,5 +319,58 @@ describe("buildPaginationMeta and escapeRegExp", () => {
     expect(escapeRegExp("C++ (2026) [VIP]?.*")).toBe(
       "C\\+\\+ \\(2026\\) \\[VIP\\]\\?\\.\\*",
     );
+  });
+});
+
+describe("validateUpdateEventInput", () => {
+  it("validates partial updates, normalizes eventCode, and strips immutable fields", () => {
+    const result = validateUpdateEventInput({
+      id: "spoofed_id",
+      _id: "spoofed_id",
+      organizerId: "507f1f77bcf86cd799439099",
+      title: "  Updated Title  ",
+      eventCode: "  new-code-2026  ",
+      status: "PUBLISHED",
+    });
+
+    expect(result).toEqual({
+      success: true,
+      data: {
+        title: "Updated Title",
+        eventCode: "NEW-CODE-2026",
+        status: "PUBLISHED",
+      },
+    });
+  });
+
+  it("rejects empty payloads or payloads with only immutable fields", () => {
+    expect(validateUpdateEventInput({}).success).toBe(false);
+    expect(
+      validateUpdateEventInput({
+        id: "123",
+        organizerId: "456",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects null values, invalid status, invalid numbers, and invalid date/spot pairings", () => {
+    const result = validateUpdateEventInput({
+      title: null,
+      totalSpots: 10,
+      availableSpots: 20,
+      amount: -5,
+      status: "UNKNOWN",
+      startDate: "2026-12-25T18:00:00.000Z",
+      endDate: "2026-12-25T09:00:00.000Z",
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.errors.title).toBeDefined();
+      expect(result.errors.availableSpots).toBeDefined();
+      expect(result.errors.amount).toBeDefined();
+      expect(result.errors.status).toBeDefined();
+      expect(result.errors.endDate).toBeDefined();
+    }
   });
 });
