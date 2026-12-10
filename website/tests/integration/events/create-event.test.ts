@@ -220,6 +220,37 @@ describe("POST /api/events", () => {
     expect(payload.event?.status).toBe("DRAFT");
   });
 
+  it("auto-generates eventCode in EVT-YYYY-XXXXXX format and derives organizerId from session when omitted", async () => {
+    mockFindOne.mockResolvedValue(null);
+    mockCreate.mockImplementation(async (doc: Record<string, unknown>) => ({
+      _id: { toString: () => "6758c0010000000000000003" },
+      ...doc,
+    }));
+
+    const response = await POST(
+      createJsonRequest({
+        title: "Auto Coded Event",
+        description: "Created without explicit organizerId or eventCode.",
+        totalSpots: 40,
+        amount: 25,
+        startDate: "2026-12-25T09:00:00.000Z",
+        endDate: "2026-12-25T17:00:00.000Z",
+      }),
+    );
+    const payload = (await response.json()) as EventResponseBody;
+
+    expect(response.status).toBe(201);
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizerId: "admin_001",
+        eventCode: expect.stringMatching(/^EVT-2026-[A-Z0-9]{6}$/),
+        status: "DRAFT",
+        availableSpots: 40,
+      }),
+    );
+    expect(payload.event?.eventCode).toMatch(/^EVT-2026-[A-Z0-9]{6}$/);
+  });
+
   it("returns 409 Conflict when eventCode already exists", async () => {
     mockFindOne.mockResolvedValue({
       _id: { toString: () => "existing_event" },

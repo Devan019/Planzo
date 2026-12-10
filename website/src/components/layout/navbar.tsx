@@ -15,6 +15,7 @@ interface NavLinksProps {
   pathname: string;
   isLoading: boolean;
   isAuthenticated: boolean;
+  isAdmin: boolean;
   displayName: string;
   isLoggingOut: boolean;
   onNavigate?: () => void;
@@ -26,6 +27,7 @@ function NavLinks({
   pathname,
   isLoading,
   isAuthenticated,
+  isAdmin,
   displayName,
   isLoggingOut,
   onNavigate,
@@ -33,6 +35,7 @@ function NavLinks({
   layout,
 }: NavLinksProps) {
   const isMobile = layout === "mobile";
+  const eventsHref = isAdmin ? "/events/organize" : "/events";
 
   return (
     <>
@@ -60,6 +63,13 @@ function NavLinks({
             className={getNavLinkClasses(pathname === "/dashboard")}
           >
             Dashboard
+          </Link>
+          <Link
+            href={eventsHref}
+            onClick={onNavigate}
+            className={getNavLinkClasses(pathname.startsWith("/events"))}
+          >
+            Events
           </Link>
           <span
             className={`inline-flex items-center rounded-xl border border-border bg-surface text-sm font-medium text-foreground ${
@@ -109,6 +119,10 @@ export function Navbar() {
 
   const isLoading = status === "loading";
   const isAuthenticated = status === "authenticated" && Boolean(session?.user);
+  const isAdmin =
+    isAuthenticated &&
+    typeof session?.user?.role === "string" &&
+    session.user.role.trim().toLowerCase() === "admin";
   const displayName =
     session?.user?.name?.trim() || session?.user?.email || "Account";
 
@@ -176,6 +190,7 @@ export function Navbar() {
             pathname={pathname}
             isLoading={isLoading}
             isAuthenticated={isAuthenticated}
+            isAdmin={isAdmin}
             displayName={displayName}
             isLoggingOut={isLoggingOut}
             onLogout={handleLogout}
@@ -194,6 +209,7 @@ export function Navbar() {
               pathname={pathname}
               isLoading={isLoading}
               isAuthenticated={isAuthenticated}
+              isAdmin={isAdmin}
               displayName={displayName}
               isLoggingOut={isLoggingOut}
               onNavigate={closeMenu}

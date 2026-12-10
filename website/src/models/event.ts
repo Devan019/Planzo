@@ -1,13 +1,7 @@
 import { Schema, model, models, type Model, type Types } from "mongoose";
+import { EVENT_STATUSES, type EventStatus } from "@/lib/events/constants";
 
-export const EVENT_STATUSES = [
-  "DRAFT",
-  "PUBLISHED",
-  "CANCELLED",
-  "COMPLETED",
-] as const;
-
-export type EventStatus = (typeof EVENT_STATUSES)[number];
+export { EVENT_STATUSES, type EventStatus };
 
 export interface IEvent {
   organizerId: Types.ObjectId | string;

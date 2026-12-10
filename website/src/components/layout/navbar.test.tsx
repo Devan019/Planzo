@@ -94,6 +94,10 @@ describe("Navbar", () => {
       "href",
       "/dashboard",
     );
+    expect(screen.getByRole("link", { name: /events/i })).toHaveAttribute(
+      "href",
+      "/events",
+    );
     expect(screen.getByText("Alex Rivera")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /logout/i })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /login/i })).not.toBeInTheDocument();
@@ -148,5 +152,27 @@ describe("Navbar", () => {
     await user.click(toggleButton);
     expect(toggleButton).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByTestId("mobile-nav-menu")).not.toBeInTheDocument();
+  });
+
+  it("links admin users directly to /events/organize from the Events nav item", () => {
+    mockUseSession.mockReturnValue({
+      data: {
+        user: {
+          id: "admin_1",
+          name: "Admin User",
+          email: "admin@example.com",
+          role: "admin",
+        },
+        expires: new Date(Date.now() + 3600_000).toISOString(),
+      },
+      status: "authenticated",
+    });
+
+    render(<Navbar />);
+
+    expect(screen.getByRole("link", { name: /events/i })).toHaveAttribute(
+      "href",
+      "/events/organize",
+    );
   });
 });

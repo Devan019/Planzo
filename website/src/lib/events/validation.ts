@@ -1,4 +1,4 @@
-import { EVENT_STATUSES, type EventStatus } from "@/models/event";
+import { EVENT_STATUSES, type EventStatus } from "@/lib/events/constants";
 
 export interface CreateEventInput {
   organizerId: string;
@@ -49,6 +49,10 @@ export type SortDirection = "asc" | "desc";
 export interface ListEventsQuery {
   page: number;
   limit: number;
+}
+
+export interface OrganizeEventsQuery extends ListEventsQuery {
+  status?: EventStatus;
 }
 
 export interface SearchEventsQuery extends ListEventsQuery {
@@ -566,6 +570,46 @@ export function validateListEventsQuery(
     data: {
       page: pageResult.value,
       limit: limitResult.value,
+    },
+  };
+}
+
+/**
+ * Validates pagination and optional status filter parameters for organizer CRM event listing.
+ */
+export function validateOrganizeEventsQuery(
+  searchParams: URLSearchParams,
+): EventValidationResult<OrganizeEventsQuery> {
+  const errors: Record<string, string> = {};
+
+  const paginationResult = validateListEventsQuery(searchParams);
+  if (!paginationResult.success) {
+    Object.assign(errors, paginationResult.errors);
+  }
+
+  const rawStatus = searchParams.get("status");
+  let status: EventStatus | undefined;
+  if (rawStatus !== null && rawStatus.trim().length > 0) {
+    const candidate = rawStatus.trim().toUpperCase();
+    if (candidate !== "ALL") {
+      if ((EVENT_STATUSES as readonly string[]).includes(candidate)) {
+        status = candidate as EventStatus;
+      } else {
+        errors.status = `Status must be one of: ${EVENT_STATUSES.join(", ")}.`;
+      }
+    }
+  }
+
+  if (Object.keys(errors).length > 0 || !paginationResult.success) {
+    return { success: false, errors };
+  }
+
+  return {
+    success: true,
+    data: {
+      page: paginationResult.data.page,
+      limit: paginationResult.data.limit,
+      ...(status ? { status } : {}),
     },
   };
 }

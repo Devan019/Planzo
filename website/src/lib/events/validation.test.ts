@@ -4,6 +4,7 @@ import {
   escapeRegExp,
   validateCreateEventInput,
   validateListEventsQuery,
+  validateOrganizeEventsQuery,
   validateSearchEventsQuery,
   validateUpdateEventInput,
 } from "@/lib/events/validation";
@@ -371,6 +372,36 @@ describe("validateUpdateEventInput", () => {
       expect(result.errors.amount).toBeDefined();
       expect(result.errors.status).toBeDefined();
       expect(result.errors.endDate).toBeDefined();
+    }
+  });
+});
+
+describe("validateOrganizeEventsQuery", () => {
+  it("accepts optional status filter and ALL", () => {
+    expect(
+      validateOrganizeEventsQuery(new URLSearchParams({ status: "ALL" })),
+    ).toEqual({
+      success: true,
+      data: { page: 1, limit: 10 },
+    });
+
+    expect(
+      validateOrganizeEventsQuery(
+        new URLSearchParams({ status: "published", page: "2", limit: "20" }),
+      ),
+    ).toEqual({
+      success: true,
+      data: { page: 2, limit: 20, status: "PUBLISHED" },
+    });
+  });
+
+  it("rejects invalid status values", () => {
+    const result = validateOrganizeEventsQuery(
+      new URLSearchParams({ status: "INVALID" }),
+    );
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.errors.status).toBeDefined();
     }
   });
 });

@@ -50,6 +50,10 @@ export async function DashboardContent() {
     redirect("/login");
   }
 
+  if (user.role.trim().toLowerCase() === "admin") {
+    redirect("/events/organize");
+  }
+
   const displayName = user.name || user.email;
 
   return (
