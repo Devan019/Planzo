@@ -37,13 +37,39 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   };
 }
 
+export class UnauthorizedError extends Error {
+  constructor(message = "Unauthorized: Authentication is required.") {
+    super(message);
+    this.name = "UnauthorizedError";
+  }
+}
+
+export class ForbiddenError extends Error {
+  constructor(message = "Forbidden: Admin access is required.") {
+    super(message);
+    this.name = "ForbiddenError";
+  }
+}
+
 /**
  * Ensures a valid authenticated JWT session exists, throwing an error otherwise.
  */
 export async function requireAuth(): Promise<SessionUser> {
   const user = await getCurrentUser();
   if (!user) {
-    throw new Error("Unauthorized: Authentication is required.");
+    throw new UnauthorizedError();
+  }
+
+  return user;
+}
+
+/**
+ * Ensures the authenticated user holds the admin role, throwing UnauthorizedError or ForbiddenError otherwise.
+ */
+export async function requireAdmin(): Promise<SessionUser> {
+  const user = await requireAuth();
+  if (user.role.trim().toLowerCase() !== "admin") {
+    throw new ForbiddenError();
   }
 
   return user;

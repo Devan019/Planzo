@@ -13,7 +13,13 @@ vi.mock("@/auth", () => ({
 }));
 
 import { GET, POST } from "@/app/api/auth/[...nextauth]/route";
-import { getCurrentUser, requireAuth } from "@/lib/auth/session";
+import {
+  ForbiddenError,
+  getCurrentUser,
+  requireAdmin,
+  requireAuth,
+  UnauthorizedError,
+} from "@/lib/auth/session";
 
 describe("Auth.js route handlers and JWT session helpers", () => {
   beforeEach(() => {
@@ -98,6 +104,47 @@ describe("Auth.js route handlers and JWT session helpers", () => {
         name: "Taylor Chen",
         email: "taylor@example.com",
         role: "organizer",
+      });
+    });
+  });
+
+  describe("requireAdmin", () => {
+    it("throws UnauthorizedError when unauthenticated", async () => {
+      mockAuth.mockResolvedValue(null);
+
+      await expect(requireAdmin()).rejects.toThrow(UnauthorizedError);
+    });
+
+    it("throws ForbiddenError when user is not an admin", async () => {
+      mockAuth.mockResolvedValue({
+        user: {
+          id: "user_42",
+          name: "Taylor Chen",
+          email: "taylor@example.com",
+          role: "organizer",
+        },
+        expires: new Date(Date.now() + 3600_000).toISOString(),
+      });
+
+      await expect(requireAdmin()).rejects.toThrow(ForbiddenError);
+    });
+
+    it("returns the authenticated admin user", async () => {
+      mockAuth.mockResolvedValue({
+        user: {
+          id: "admin_1",
+          name: "Admin Chen",
+          email: "admin@example.com",
+          role: "admin",
+        },
+        expires: new Date(Date.now() + 3600_000).toISOString(),
+      });
+
+      await expect(requireAdmin()).resolves.toEqual({
+        id: "admin_1",
+        name: "Admin Chen",
+        email: "admin@example.com",
+        role: "admin",
       });
     });
   });
