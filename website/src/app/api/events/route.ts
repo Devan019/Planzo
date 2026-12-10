@@ -69,6 +69,40 @@ function extractMongooseValidationErrors(
 }
 
 /**
+ * GET /api/events
+ * Retrieves upcoming PUBLISHED events sorted by startDate ascending with pagination.
+ */
+export async function GET(request: Request): Promise<NextResponse> {
+  const { searchParams } = new URL(request.url);
+  const validation = validateListEventsQuery(searchParams);
+
+  if (!validation.success) {
+    return NextResponse.json(
+      { error: "Validation failed.", errors: validation.errors },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const { page, limit } = validation.data;
+    const result = await fetchPaginatedEvents({
+      filter: buildUpcomingPublishedFilter(),
+      page,
+      limit,
+      sortBy: "startDate",
+      sortOrder: "asc",
+    });
+
+    return NextResponse.json(result, { status: 200 });
+  } catch {
+    return NextResponse.json(
+      { error: "Unable to retrieve events at this time." },
+      { status: 500 },
+    );
+  }
+}
+
+/**
  * POST /api/events
  * Admin-only endpoint to validate and create a new event in DRAFT status.
  */

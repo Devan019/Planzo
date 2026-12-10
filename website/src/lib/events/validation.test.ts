@@ -190,7 +190,7 @@ describe("validateListEventsQuery", () => {
   });
 
   it("rejects invalid page and limit values", () => {
-    for (const badParams of [
+    const invalidCases: Array<Record<string, string>> = [
       { page: "0" },
       { page: "-2" },
       { page: "1.5" },
@@ -200,7 +200,9 @@ describe("validateListEventsQuery", () => {
       { limit: "101" },
       { limit: "abc" },
       { limit: "" },
-    ]) {
+    ];
+
+    for (const badParams of invalidCases) {
       const result = validateListEventsQuery(new URLSearchParams(badParams));
       expect(result.success).toBe(false);
     }
