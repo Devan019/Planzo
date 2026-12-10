@@ -18,6 +18,46 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
+async function authorizeAdminRequest(): Promise<NextResponse | null> {
+  try {
+    await requireAdmin();
+    return null;
+  } catch (error: unknown) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+    if (error instanceof ForbiddenError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+
+    return NextResponse.json(
+      { error: "Unable to verify authorization at this time." },
+      { status: 500 },
+    );
+  }
+}
+
+async function parseValidEventId(
+  context: RouteContext,
+): Promise<{ id: string } | { response: NextResponse }> {
+  const { id: rawId } = await context.params;
+  const id = typeof rawId === "string" ? rawId.trim() : "";
+
+  if (!id || !isValidObjectId(id)) {
+    return {
+      response: NextResponse.json(
+        {
+          error: "Validation failed.",
+          errors: { id: "Invalid event ID format." },
+        },
+        { status: 400 },
+      ),
+    };
+  }
+
+  return { id };
+}
+
 function resolveUpdatedSpots(
   existingTotalSpots: number,
   existingAvailableSpots: number,
@@ -86,33 +126,16 @@ export async function PUT(
   request: Request,
   context: RouteContext,
 ): Promise<NextResponse> {
-  try {
-    await requireAdmin();
-  } catch (error: unknown) {
-    if (error instanceof UnauthorizedError) {
-      return NextResponse.json({ error: error.message }, { status: 401 });
-    }
-    if (error instanceof ForbiddenError) {
-      return NextResponse.json({ error: error.message }, { status: 403 });
-    }
-
-    return NextResponse.json(
-      { error: "Unable to verify authorization at this time." },
-      { status: 500 },
-    );
+  const authErrorResponse = await authorizeAdminRequest();
+  if (authErrorResponse) {
+    return authErrorResponse;
   }
 
-  const { id: rawId } = await context.params;
-  const id = typeof rawId === "string" ? rawId.trim() : "";
-  if (!id || !isValidObjectId(id)) {
-    return NextResponse.json(
-      {
-        error: "Validation failed.",
-        errors: { id: "Invalid event ID format." },
-      },
-      { status: 400 },
-    );
+  const idResult = await parseValidEventId(context);
+  if ("response" in idResult) {
+    return idResult.response;
   }
+  const { id } = idResult;
 
   let rawBody: unknown;
   try {
@@ -235,6 +258,56 @@ export async function PUT(
 
     return NextResponse.json(
       { error: "Unable to update event at this time." },
+      { status: 500 },
+    );
+  }
+}
+
+/**
+ * DELETE /api/events/:id
+ * Admin-only endpoint to delete an existing event by ID.
+ */
+export async function DELETE(
+  _request: Request,
+  context: RouteContext,
+): Promise<NextResponse> {
+  const authErrorResponse = await authorizeAdminRequest();
+  if (authErrorResponse) {
+    return authErrorResponse;
+  }
+
+  const idResult = await parseValidEventId(context);
+  if ("response" in idResult) {
+    return idResult.response;
+  }
+  const { id } = idResult;
+
+  try {
+    await connectToDatabase();
+
+    const deletedEvent = await Event.findByIdAndDelete(id);
+    if (!deletedEvent) {
+      return NextResponse.json({ error: "Event not found." }, { status: 404 });
+    }
+
+    return NextResponse.json(
+      {
+        message: "Event deleted successfully.",
+        event: serializeEvent(deletedEvent),
+      },
+      { status: 200 },
+    );
+  } catch (error: unknown) {
+    const validationErrors = extractMongooseValidationErrors(error);
+    if (validationErrors) {
+      return NextResponse.json(
+        { error: "Validation failed.", errors: validationErrors },
+        { status: 400 },
+      );
+    }
+
+    return NextResponse.json(
+      { error: "Unable to delete event at this time." },
       { status: 500 },
     );
   }
