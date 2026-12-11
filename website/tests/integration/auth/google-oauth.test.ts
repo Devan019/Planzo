@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { generateKeyPairSync, sign as cryptoSign } from "node:crypto";
 import { encode as encodeAuthJwt } from "next-auth/jwt";
 import { NextRequest } from "next/server";

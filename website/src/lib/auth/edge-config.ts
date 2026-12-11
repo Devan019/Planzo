@@ -11,6 +11,7 @@ export const edgeAuthConfig = {
   },
   pages: {
     signIn: "/login",
+    error: "/login",
   },
   providers: [],
   callbacks: {
@@ -34,6 +35,9 @@ export const edgeAuthConfig = {
         }
         if (user.name) {
           token.name = user.name;
+        }
+        if (typeof user.image === "string" && user.image.length > 0) {
+          token.image = user.image;
         }
       }
 
@@ -65,6 +69,10 @@ export const edgeAuthConfig = {
         }
         if (token.name) {
           session.user.name = token.name;
+        }
+        const image = token.image ?? token.picture;
+        if (typeof image === "string" && image.length > 0) {
+          session.user.image = image;
         }
       }
 

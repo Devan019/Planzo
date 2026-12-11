@@ -75,6 +75,27 @@ describe("LoginForm Google OAuth sign-in", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  it("displays an accessible alert when redirected back with an OAuth error query parameter", () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: new URL("http://localhost:3000/login?error=AccessDenied"),
+    });
+
+    try {
+      render(<LoginForm redirectTo="/dashboard" />);
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /cancelled|denied/i,
+      );
+    } finally {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
+
   it("keeps existing email/password credentials sign-in working", async () => {
     const user = userEvent.setup();
     mockSignIn.mockResolvedValue({ ok: true, error: null });

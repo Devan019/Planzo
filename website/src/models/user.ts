@@ -5,6 +5,7 @@ export type UserRole = "user" |"admin";
 export interface IUser {
   name: string;
   email: string;
+  image?: string;
   passwordHash?: string;
   role: UserRole;
   isActive: boolean;
@@ -26,6 +27,11 @@ const userSchema = new Schema<IUser>(
       required: true,
       unique: true,
       lowercase: true,
+      trim: true,
+    },
+    image: {
+      type: String,
+      required: false,
       trim: true,
     },
     passwordHash: {

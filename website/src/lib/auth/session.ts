@@ -5,6 +5,7 @@ export interface SessionUser {
   name: string;
   email: string;
   role: string;
+  image?: string;
 }
 
 /**
@@ -24,7 +25,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     }
   }
 
-  const { id, email, name, role } = session.user;
+  const { id, email, name, role, image } = session.user;
   if (!id || !email) {
     return null;
   }
@@ -34,6 +35,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     name: name ?? "",
     email,
     role: role ?? "user",
+    ...(typeof image === "string" && image.length > 0 ? { image } : {}),
   };
 }
 
