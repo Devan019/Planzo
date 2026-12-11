@@ -14,6 +14,13 @@ export interface SendWelcomeEmailResult {
   error?: string;
 }
 
+export interface PasswordResetEmailInput {
+  email: string;
+  resetUrl: string;
+  name?: string;
+  expiresInMinutes?: number;
+}
+
 export interface BookingTicketEmailItem {
   ticketId?: string;
   ticketCode: string;
@@ -151,6 +158,102 @@ export async function sendWelcomeEmail(
   <p>Hi ${safeName},</p>
   <p>Welcome to Planzo! Your account has been created successfully, and you can now browse upcoming events and reserve tickets.</p>
   <p style="margin-top:20px;color:#57534e;">Best regards,<br/>The Planzo Team</p>
+</div>`;
+
+  try {
+    const response = await resendConfig.client.emails.send({
+      from: resendConfig.from,
+      to: normalizedEmail,
+      subject,
+      html,
+      text,
+    });
+
+    if (response.error) {
+      return {
+        success: false,
+        error: formatErrorMessage(response.error),
+      };
+    }
+
+    return {
+      success: true,
+      ...(response.data?.id ? { messageId: response.data.id } : {}),
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: formatErrorMessage(error),
+    };
+  }
+}
+
+function isValidHttpUrl(value: unknown): value is string {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sends a single-use password reset email via Resend containing the reset link and expiration notice.
+ */
+export async function sendPasswordResetEmail(
+  input: PasswordResetEmailInput,
+): Promise<SendWelcomeEmailResult> {
+  const normalizedEmail = normalizeValidEmail(input.email);
+  if (!normalizedEmail) {
+    return {
+      success: false,
+      error: "Invalid or missing recipient email address.",
+    };
+  }
+
+  if (!isValidHttpUrl(input.resetUrl)) {
+    return {
+      success: false,
+      error: "Invalid or missing password reset URL.",
+    };
+  }
+
+  const resendConfig = resolveResendClient();
+  if (!resendConfig) {
+    return {
+      success: false,
+      error: "Resend API key is not configured.",
+    };
+  }
+
+  const expiresInMinutes =
+    typeof input.expiresInMinutes === "number" &&
+    Number.isFinite(input.expiresInMinutes) &&
+    input.expiresInMinutes > 0
+      ? Math.floor(input.expiresInMinutes)
+      : 30;
+  const displayName =
+    typeof input.name === "string" && input.name.trim().length > 0
+      ? input.name.trim()
+      : "there";
+  const safeName = escapeHtml(displayName);
+  const cleanResetUrl = input.resetUrl.trim();
+  const safeResetUrl = escapeHtml(cleanResetUrl);
+
+  const subject = "Reset your Planzo password";
+  const text = `Hi ${displayName},\n\nWe received a request to reset your Planzo password.\n\nReset your password using the link below:\n${cleanResetUrl}\n\nThis link will expire in ${expiresInMinutes} minutes. If you did not request a password reset, you can safely ignore this email.\n\nBest regards,\nThe Planzo Team`;
+  const html = `<div style="font-family:sans-serif;line-height:1.6;color:#1c1917;">
+  <h1 style="font-size:20px;margin-bottom:12px;">Reset Your Planzo Password</h1>
+  <p>Hi ${safeName},</p>
+  <p>We received a request to reset the password for your Planzo account. Click the link below to choose a new password:</p>
+  <p style="margin:20px 0;"><a href="${safeResetUrl}" style="display:inline-block;background:#1c1917;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600;">Reset Password</a></p>
+  <p style="font-size:13px;color:#57534e;">Or copy and paste this URL into your browser:<br/>${safeResetUrl}</p>
+  <p style="font-size:13px;color:#57534e;"><strong>Note:</strong> This password reset link will expire in ${expiresInMinutes} minutes.</p>
+  <p style="margin-top:20px;color:#57534e;">If you did not request a password reset, you can safely ignore this email.</p>
 </div>`;
 
   try {

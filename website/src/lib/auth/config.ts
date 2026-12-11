@@ -267,13 +267,45 @@ export const authConfig = {
         }
       }
 
-      return edgeAuthConfig.callbacks.jwt({
+      const nextToken = edgeAuthConfig.callbacks.jwt({
         token,
         user: resolvedUser,
         account,
         trigger,
         session,
       });
+
+      if (!user && nextToken && typeof nextToken.email === "string") {
+        try {
+          await connectToDatabase();
+          const dbUser = await User.findOne({
+            email: nextToken.email.trim().toLowerCase(),
+          });
+          if (dbUser) {
+            if (dbUser.isActive === false) {
+              return null;
+            }
+            if (dbUser.passwordChangedAt instanceof Date) {
+              const issuedAtMs =
+                typeof nextToken.sessionIssuedAtMs === "number"
+                  ? nextToken.sessionIssuedAtMs
+                  : typeof nextToken.iat === "number"
+                    ? nextToken.iat * 1000
+                    : null;
+              if (
+                issuedAtMs !== null &&
+                issuedAtMs < dbUser.passwordChangedAt.getTime()
+              ) {
+                return null;
+              }
+            }
+          }
+        } catch {
+          // Preserve existing token if database check is unavailable in stateless edge/unit contexts.
+        }
+      }
+
+      return nextToken;
     },
   },
 } satisfies NextAuthConfig;

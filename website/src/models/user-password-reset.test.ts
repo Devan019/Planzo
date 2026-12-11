@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { Schema, model, models } from "mongoose";
+import { describe, expect, it, vi } from "vitest";
 import { User } from "@/models/user";
 
 describe("User Mongoose model for Password Reset & Session Policy", () => {
@@ -43,5 +44,19 @@ describe("User Mongoose model for Password Reset & Session Policy", () => {
     expect(record.passwordResetExpiresAt).toEqual(expiresAt);
     expect(record.passwordChangedAt).toEqual(changedAt);
     await expect(user.validate()).resolves.toBeUndefined();
+  });
+
+  it("refreshes a stale cached User model lacking password-reset schema paths (Next.js HMR)", async () => {
+    delete models.User;
+    model("User", new Schema({ name: String, email: String }));
+    expect(models.User?.schema.path("passwordResetTokenHash")).toBeUndefined();
+
+    vi.resetModules();
+    const { User: RefreshedUser } = await import("@/models/user");
+
+    expect(RefreshedUser.schema.path("passwordResetTokenHash")).toBeDefined();
+    expect(RefreshedUser.schema.path("passwordResetExpiresAt")).toBeDefined();
+    expect(RefreshedUser.schema.path("passwordChangedAt")).toBeDefined();
+    expect(RefreshedUser.schema.path("image")).toBeDefined();
   });
 });

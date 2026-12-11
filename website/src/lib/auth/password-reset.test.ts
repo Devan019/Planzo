@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  buildPasswordResetUrl,
+  clearPasswordResetRateLimits,
+  consumePasswordResetRateLimit,
   generatePasswordResetToken,
   hashPasswordResetToken,
+  resolveConfiguredAppUrl,
 } from "@/lib/auth/password-reset";
+import { isPublicRoute } from "@/lib/auth/route-protection";
 import {
   validateForgotPasswordInput,
   validateResetPasswordInput,
@@ -100,6 +105,61 @@ describe("Password reset token utilities and input validation", () => {
           password: "A".repeat(129),
         }).success,
       ).toBe(false);
+    });
+  });
+
+  describe("configured app URL, rate limiting, and public route rules", () => {
+    const originalEnv = process.env;
+
+    beforeEach(() => {
+      process.env = { ...originalEnv };
+      clearPasswordResetRateLimits();
+    });
+
+    afterEach(() => {
+      process.env = originalEnv;
+      clearPasswordResetRateLimits();
+    });
+
+    it("resolves configured application URL cleanly and ignores malformed env values", () => {
+      process.env.NEXT_PUBLIC_APP_URL = "not-a-url";
+      process.env.APP_URL = "https://planzo.example.com/some/path";
+
+      expect(resolveConfiguredAppUrl()).toBe("https://planzo.example.com");
+      expect(buildPasswordResetUrl("tok+1/2=3")).toBe(
+        "https://planzo.example.com/reset-password?token=tok%2B1%2F2%3D3",
+      );
+    });
+
+    it("enforces sliding-window rate limits per key and resets outside the window", () => {
+      const baseTime = 1_700_000_000_000;
+
+      for (let i = 0; i < 5; i += 1) {
+        const result = consumePasswordResetRateLimit(
+          ["ip:10.0.0.1", "email:user@example.com"],
+          baseTime + i * 1000,
+        );
+        expect(result.allowed).toBe(true);
+      }
+
+      const blocked = consumePasswordResetRateLimit(
+        ["ip:10.0.0.1", "email:other@example.com"],
+        baseTime + 10_000,
+      );
+      expect(blocked.allowed).toBe(false);
+      expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+
+      // Different IP and email remain unaffected
+      const separate = consumePasswordResetRateLimit(
+        ["ip:10.0.0.2", "email:other@example.com"],
+        baseTime + 10_000,
+      );
+      expect(separate.allowed).toBe(true);
+    });
+
+    it("exposes /forgot-password and /reset-password as public routes", () => {
+      expect(isPublicRoute("/forgot-password")).toBe(true);
+      expect(isPublicRoute("/reset-password")).toBe(true);
     });
   });
 });

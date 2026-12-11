@@ -1,4 +1,10 @@
-const PUBLIC_ROUTES = new Set(["/", "/login", "/register"]);
+const PUBLIC_ROUTES = new Set([
+  "/",
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+]);
 const AUTH_GUEST_ONLY_ROUTES = new Set(["/login", "/register"]);
 
 export function isPublicRoute(pathname: string): boolean {

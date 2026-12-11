@@ -138,7 +138,11 @@ function createSignedIdToken(claims: Record<string, unknown>): string {
 }
 
 function createUserDoc(
-  data: Omit<StoredUser, "save" | "_id"> & { id?: string },
+  data: Omit<StoredUser, "save" | "_id" | "isActive" | "role"> & {
+    id?: string;
+    role?: string;
+    isActive?: boolean;
+  },
 ): StoredUser {
   const id =
     data.id ??
@@ -486,7 +490,7 @@ describe("Forgot Password & Reset Password integration", () => {
       expect(user.passwordResetExpiresAt!.getTime()).toBeGreaterThan(Date.now());
     });
 
-    it("prevents email enumeration by returning identical generic success for unknown emails without triggering Resend", async () => {
+    it("checks database for email existence, sends email only when found, and returns 404 when email does not exist", async () => {
       const existingUser = createUserDoc({
         id: "6758c0010000000000000102",
         name: "Known User",
@@ -496,13 +500,6 @@ describe("Forgot Password & Reset Password integration", () => {
       });
       userStore.push(existingUser);
 
-      const knownRes = await forgotPasswordPost(
-        createJsonRequest(
-          "/api/auth/forgot-password",
-          { email: "known@example.com" },
-          { "x-forwarded-for": nextClientIp() },
-        ),
-      );
       const unknownRes = await forgotPasswordPost(
         createJsonRequest(
           "/api/auth/forgot-password",
@@ -510,10 +507,21 @@ describe("Forgot Password & Reset Password integration", () => {
           { "x-forwarded-for": nextClientIp() },
         ),
       );
+      const unknownBody = (await unknownRes.json()) as { error?: string };
+
+      expect(unknownRes.status).toBe(404);
+      expect(unknownBody.error).toMatch(/no account|exist/i);
+      expect(mockResendSend).not.toHaveBeenCalled();
+
+      const knownRes = await forgotPasswordPost(
+        createJsonRequest(
+          "/api/auth/forgot-password",
+          { email: "known@example.com" },
+          { "x-forwarded-for": nextClientIp() },
+        ),
+      );
 
       expect(knownRes.status).toBe(200);
-      expect(unknownRes.status).toBe(200);
-      expect(await unknownRes.json()).toEqual(await knownRes.json());
       expect(mockResendSend).toHaveBeenCalledTimes(1);
     });
 
@@ -629,6 +637,44 @@ describe("Forgot Password & Reset Password integration", () => {
       ).resolves.toBe(true);
     });
 
+    it("prevents concurrent reset requests from consuming the same token twice", async () => {
+      const user = createUserDoc({
+        id: "6758c0010000000000000205",
+        name: "Race User",
+        email: "race@example.com",
+        passwordHash: await hashPassword("InitialPass!2026"),
+        role: "user",
+      });
+      userStore.push(user);
+
+      await forgotPasswordPost(
+        createJsonRequest(
+          "/api/auth/forgot-password",
+          { email: "race@example.com" },
+          { "x-forwarded-for": nextClientIp() },
+        ),
+      );
+      const rawToken = extractResetTokenFromLastEmail();
+
+      const [firstRes, secondRes] = await Promise.all([
+        resetPasswordPost(
+          createJsonRequest("/api/auth/reset-password", {
+            token: rawToken,
+            password: "ConcurrentPassword1!2026",
+          }),
+        ),
+        resetPasswordPost(
+          createJsonRequest("/api/auth/reset-password", {
+            token: rawToken,
+            password: "ConcurrentPassword2!2026",
+          }),
+        ),
+      ]);
+
+      const statuses = [firstRes.status, secondRes.status].sort();
+      expect(statuses).toEqual([200, 400]);
+    });
+
     it("rejects invalid and expired reset tokens without modifying passwordHash", async () => {
       const originalHash = await hashPassword("KeepMeSafe!2026");
       const user = createUserDoc({
@@ -718,7 +764,7 @@ describe("Forgot Password & Reset Password integration", () => {
         ),
       );
 
-      expect(forgotRes.status).toBe(200);
+      expect(forgotRes.status).toBe(400);
       expect(oauthOnlyUser.passwordResetTokenHash).toBeUndefined();
       expect(oauthOnlyUser.passwordHash).toBeUndefined();
       expect(mockResendSend).not.toHaveBeenCalled();

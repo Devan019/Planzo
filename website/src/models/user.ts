@@ -1,4 +1,4 @@
-import { Schema, model, models, type Model } from "mongoose";
+import { Schema, deleteModel, model, models, type Model } from "mongoose";
 
 export type UserRole = "user" |"admin";
 
@@ -7,6 +7,9 @@ export interface IUser {
   email: string;
   image?: string;
   passwordHash?: string;
+  passwordResetTokenHash?: string | null;
+  passwordResetExpiresAt?: Date | null;
+  passwordChangedAt?: Date | null;
   role: UserRole;
   isActive: boolean;
   createdAt: Date;
@@ -38,6 +41,23 @@ const userSchema = new Schema<IUser>(
       type: String,
       required: false,
     },
+    passwordResetTokenHash: {
+      type: String,
+      required: false,
+      default: undefined,
+      index: true,
+      sparse: true,
+    },
+    passwordResetExpiresAt: {
+      type: Date,
+      required: false,
+      default: undefined,
+    },
+    passwordChangedAt: {
+      type: Date,
+      required: false,
+      default: undefined,
+    },
     role: {
       type: String,
       enum: ["user", "organizer", "admin"],
@@ -52,6 +72,17 @@ const userSchema = new Schema<IUser>(
     timestamps: true,
   },
 );
+
+const existingUserModel = models.User as Model<IUser> | undefined;
+if (
+  existingUserModel &&
+  (!existingUserModel.schema.path("image") ||
+    !existingUserModel.schema.path("passwordResetTokenHash") ||
+    !existingUserModel.schema.path("passwordResetExpiresAt") ||
+    !existingUserModel.schema.path("passwordChangedAt"))
+) {
+  deleteModel("User");
+}
 
 export const User: Model<IUser> =
   (models.User as Model<IUser> | undefined) ?? model<IUser>("User", userSchema);

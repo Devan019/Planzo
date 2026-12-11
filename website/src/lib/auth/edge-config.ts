@@ -30,6 +30,7 @@ export const edgeAuthConfig = {
       if (user) {
         token.id = user.id ?? token.sub;
         token.role = user.role ?? "user";
+        token.sessionIssuedAtMs = Date.now();
         if (user.email) {
           token.email = user.email;
         }

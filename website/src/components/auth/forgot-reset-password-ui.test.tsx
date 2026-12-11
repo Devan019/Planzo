@@ -64,13 +64,12 @@ describe("Forgot Password & Reset Password UI components", () => {
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
-    it("submits normalized email to POST /api/auth/forgot-password and displays a generic confirmation message", async () => {
+    it("submits normalized email to POST /api/auth/forgot-password and displays confirmation message when email exists", async () => {
       const user = userEvent.setup();
       const mockFetch = vi.fn().mockResolvedValue(
         new Response(
           JSON.stringify({
-            message:
-              "If an account with that email exists, a password reset link has been sent.",
+            message: "A password reset link has been sent to your email.",
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),
@@ -93,25 +92,75 @@ describe("Forgot Password & Reset Password UI components", () => {
         );
       });
 
-      expect(
-        await screen.findByText(/if an account.*exists|reset link/i),
-      ).toBeInTheDocument();
+      const statusBanner = await screen.findByRole("status");
+      expect(statusBanner).toHaveTextContent(/password reset link has been sent/i);
+    });
+
+    it("displays an error alert when the email does not exist in the database", async () => {
+      const user = userEvent.setup();
+      const mockFetch = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: "No account exists with this email address.",
+          }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+      globalThis.fetch = mockFetch as unknown as typeof fetch;
+
+      render(<ForgotPasswordForm />);
+
+      await user.type(screen.getByLabelText(/email/i), "missing@example.com");
+      await user.click(screen.getByRole("button", { name: /send|reset/i }));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(/no account exists/i);
     });
   });
 
   describe("ResetPasswordForm", () => {
-    it("validates password client-side and rejects short passwords before calling API", async () => {
+    it("validates password client-side and rejects short or mismatched passwords before calling API", async () => {
       const user = userEvent.setup();
       const mockFetch = vi.fn();
       globalThis.fetch = mockFetch as unknown as typeof fetch;
 
       render(<ResetPasswordForm token="valid-reset-token" />);
 
-      await user.type(screen.getByLabelText(/new password|password/i), "123");
+      await user.type(screen.getByLabelText(/^new password$/i), "123");
+      await user.type(screen.getByLabelText(/^confirm password$/i), "123");
       await user.click(screen.getByRole("button", { name: /reset.*password/i }));
 
       expect(screen.getByRole("alert")).toBeInTheDocument();
       expect(mockFetch).not.toHaveBeenCalled();
+
+      await user.clear(screen.getByLabelText(/^new password$/i));
+      await user.clear(screen.getByLabelText(/^confirm password$/i));
+      await user.type(
+        screen.getByLabelText(/^new password$/i),
+        "NewStrongPass!2026",
+      );
+      await user.type(
+        screen.getByLabelText(/^confirm password$/i),
+        "DifferentPass!2026",
+      );
+      await user.click(screen.getByRole("button", { name: /reset.*password/i }));
+
+      expect(screen.getByRole("alert")).toHaveTextContent(/match/i);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("supports toggling password visibility", async () => {
+      const user = userEvent.setup();
+      render(<ResetPasswordForm token="valid-reset-token" />);
+
+      const passwordInput = screen.getByLabelText(/^new password$/i);
+      const confirmInput = screen.getByLabelText(/^confirm password$/i);
+      expect(passwordInput).toHaveAttribute("type", "password");
+      expect(confirmInput).toHaveAttribute("type", "password");
+
+      await user.click(screen.getByRole("button", { name: /show passwords/i }));
+      expect(passwordInput).toHaveAttribute("type", "text");
+      expect(confirmInput).toHaveAttribute("type", "text");
     });
 
     it("submits token and new password to POST /api/auth/reset-password and redirects to /login on success", async () => {
@@ -127,7 +176,11 @@ describe("Forgot Password & Reset Password UI components", () => {
       render(<ResetPasswordForm token="valid-reset-token" />);
 
       await user.type(
-        screen.getByLabelText(/new password|password/i),
+        screen.getByLabelText(/^new password$/i),
+        "NewStrongPass!2026",
+      );
+      await user.type(
+        screen.getByLabelText(/^confirm password$/i),
         "NewStrongPass!2026",
       );
       await user.click(screen.getByRole("button", { name: /reset.*password/i }));
@@ -161,7 +214,11 @@ describe("Forgot Password & Reset Password UI components", () => {
       render(<ResetPasswordForm token="expired-token" />);
 
       await user.type(
-        screen.getByLabelText(/new password|password/i),
+        screen.getByLabelText(/^new password$/i),
+        "NewStrongPass!2026",
+      );
+      await user.type(
+        screen.getByLabelText(/^confirm password$/i),
         "NewStrongPass!2026",
       );
       await user.click(screen.getByRole("button", { name: /reset.*password/i }));
@@ -169,6 +226,15 @@ describe("Forgot Password & Reset Password UI components", () => {
       const alert = await screen.findByRole("alert");
       expect(alert).toHaveTextContent(/invalid|expired/i);
       expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it("renders a recovery prompt when token is missing", () => {
+      render(<ResetPasswordForm token="" />);
+
+      expect(screen.getByRole("alert")).toHaveTextContent(/missing|token/i);
+      expect(
+        screen.getByRole("link", { name: /request a new reset link/i }),
+      ).toHaveAttribute("href", "/forgot-password");
     });
   });
 });
