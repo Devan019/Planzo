@@ -66,6 +66,10 @@ export interface BookEventInput {
   tickets: number;
 }
 
+export interface AddSeatsInput {
+  seats: number;
+}
+
 export type EventValidationResult<T> =
   | { success: true; data: T }
   | { success: false; errors: Record<string, string> };
@@ -1347,6 +1351,49 @@ export function validateBookEventInput(
     success: true,
     data: {
       tickets: rawTickets,
+    },
+  };
+}
+
+/**
+ * Validates add-seats request payload requiring a whole integer seats >= 1.
+ */
+export function validateAddSeatsInput(
+  input: unknown,
+): EventValidationResult<AddSeatsInput> {
+  if (!isRecord(input)) {
+    return {
+      success: false,
+      errors: { form: "Invalid add-seats payload." },
+    };
+  }
+
+  const rawSeats = input.seats;
+  if (rawSeats === undefined || rawSeats === null) {
+    return {
+      success: false,
+      errors: { seats: "Seats count is required." },
+    };
+  }
+
+  if (typeof rawSeats !== "number" || !Number.isFinite(rawSeats)) {
+    return {
+      success: false,
+      errors: { seats: "Seats must be a valid number." },
+    };
+  }
+
+  if (!Number.isInteger(rawSeats) || rawSeats < 1) {
+    return {
+      success: false,
+      errors: { seats: "Seats must be a whole number of at least 1." },
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      seats: rawSeats,
     },
   };
 }

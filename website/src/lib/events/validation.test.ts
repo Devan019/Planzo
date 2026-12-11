@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildPaginationMeta,
   escapeRegExp,
+  validateAddSeatsInput,
   validateBookEventInput,
   validateCreateEventInput,
   validateListEventsQuery,
@@ -444,6 +445,29 @@ describe("validateBookEventInput", () => {
       { tickets: NaN },
     ]) {
       expect(validateBookEventInput(payload).success).toBe(false);
+    }
+  });
+});
+
+describe("validateAddSeatsInput", () => {
+  it("accepts positive integer seat counts", () => {
+    expect(validateAddSeatsInput({ seats: 50 })).toEqual({
+      success: true,
+      data: { seats: 50 },
+    });
+  });
+
+  it("rejects missing, zero, negative, decimal, or non-numeric seat values", () => {
+    for (const payload of [
+      null,
+      {},
+      { seats: 0 },
+      { seats: -5 },
+      { seats: 12.5 },
+      { seats: "50" },
+      { seats: NaN },
+    ]) {
+      expect(validateAddSeatsInput(payload).success).toBe(false);
     }
   });
 });
