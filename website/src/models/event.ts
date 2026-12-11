@@ -116,6 +116,10 @@ const eventSchema = new Schema<IEvent>(
       type: Number,
       required: true,
       min: 1,
+      validate: {
+        validator: Number.isInteger,
+        message: "Total spots must be a whole number.",
+      },
     },
     availableSpots: {
       type: Number,
@@ -249,6 +253,45 @@ eventSchema.pre("validate", function () {
     );
   }
 
+  if (
+    doc.registrationStartDate instanceof Date &&
+    doc.startDate instanceof Date &&
+    !Number.isNaN(doc.registrationStartDate.getTime()) &&
+    !Number.isNaN(doc.startDate.getTime()) &&
+    doc.registrationStartDate.getTime() >= doc.startDate.getTime()
+  ) {
+    doc.invalidate(
+      "registrationStartDate",
+      "Registration start date must be before event start date.",
+    );
+  }
+
+  if (
+    doc.registrationEndDate instanceof Date &&
+    doc.endDate instanceof Date &&
+    !Number.isNaN(doc.registrationEndDate.getTime()) &&
+    !Number.isNaN(doc.endDate.getTime()) &&
+    doc.registrationEndDate.getTime() > doc.endDate.getTime()
+  ) {
+    doc.invalidate(
+      "registrationEndDate",
+      "Registration end date must be on or before event end date.",
+    );
+  }
+
+  if (
+    doc.registrationEndDate instanceof Date &&
+    doc.startDate instanceof Date &&
+    !Number.isNaN(doc.registrationEndDate.getTime()) &&
+    !Number.isNaN(doc.startDate.getTime()) &&
+    doc.registrationEndDate.getTime() > doc.startDate.getTime()
+  ) {
+    doc.invalidate(
+      "registrationEndDate",
+      "Registration end date must be on or before event start date.",
+    );
+  }
+
   if (doc.eventType === "OFFLINE" || doc.eventType === "HYBRID") {
     const requiredVenueFields: Array<[keyof IEvent, string]> = [
       ["venueName", "Venue name"],
@@ -270,14 +313,14 @@ eventSchema.pre("validate", function () {
     }
   }
 
-  if (doc.eventType === "ONLINE") {
+  if (doc.eventType === "ONLINE" || doc.eventType === "HYBRID") {
     if (
       typeof doc.onlineMeetingUrl !== "string" ||
       doc.onlineMeetingUrl.trim().length === 0
     ) {
       doc.invalidate(
         "onlineMeetingUrl",
-        "Online meeting URL is required for ONLINE events.",
+        `Online meeting URL is required for ${doc.eventType} events.`,
       );
     }
   }

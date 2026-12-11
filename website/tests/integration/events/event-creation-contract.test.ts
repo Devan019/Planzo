@@ -37,6 +37,8 @@ vi.mock("@/models/event-category", () => ({
 }));
 
 import { POST } from "@/app/api/events/route";
+import { createAdminEvent } from "@/lib/events/creation-service";
+import { BACKEND_CONTROLLED_EVENT_FIELDS } from "@/lib/events/event-creation-schema";
 
 const CATEGORY_ID = "6758c0010000000000000001";
 const ADMIN_ID = "6758c0010000000000000900";
@@ -120,47 +122,149 @@ describe("POST /api/events — AI Admin Assistant event creation contract (integ
     }));
   });
 
-  it("initializes backend-derived fields and prevents client/LLM overrides of organizerId, eventCode, status, visibility, currency, and timestamps", async () => {
-    const response = await POST(
-      createJsonRequest({
-        ...BASE_ONLINE_PAYLOAD,
-        organizerId: "spoofed-organizer-id",
-        eventCode: "LLM-SPOOFED-999",
-        status: "PUBLISHED",
-        visibility: "PRIVATE",
-        currency: "USD",
-        createdAt: "2020-01-01T00:00:00.000Z",
-        updatedAt: "2020-01-01T00:00:00.000Z",
-      }),
+  describe("createAdminEvent strict service flow", () => {
+    it("authenticates the admin before accessing the database", async () => {
+      mockAuth.mockResolvedValueOnce(null);
+      const unauthRes = await createAdminEvent(BASE_ONLINE_PAYLOAD);
+      expect(unauthRes).toMatchObject({ ok: false, status: 401 });
+      expect(mockConnectToDatabase).not.toHaveBeenCalled();
+
+      mockAuth.mockResolvedValueOnce({
+        user: {
+          id: "6758c0010000000000000111",
+          name: "User",
+          email: "user@planzo.test",
+          role: "user",
+        },
+        expires: new Date(Date.now() + 3600_000).toISOString(),
+      });
+      const forbiddenRes = await createAdminEvent(BASE_ONLINE_PAYLOAD);
+      expect(forbiddenRes).toMatchObject({ ok: false, status: 403 });
+      expect(mockConnectToDatabase).not.toHaveBeenCalled();
+    });
+
+    it.each(BACKEND_CONTROLLED_EVENT_FIELDS)(
+      "rejects client/LLM attempts to supply backend-controlled field '%s'",
+      async (protectedField) => {
+        const spoofedValues: Record<string, unknown> = {
+          organizerId: "6758c0010000000000000099",
+          eventCode: "LLM-SPOOFED-999",
+          status: "PUBLISHED",
+          visibility: "PRIVATE",
+          availableSpots: 10,
+          currency: "USD",
+          createdAt: "2020-01-01T00:00:00.000Z",
+          updatedAt: "2020-01-01T00:00:00.000Z",
+        };
+
+        const result = await createAdminEvent({
+          ...BASE_ONLINE_PAYLOAD,
+          [protectedField]: spoofedValues[protectedField],
+        });
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.status).toBe(400);
+          expect(result.errors?.[protectedField]).toBeDefined();
+        }
+        expect(mockEventCreate).not.toHaveBeenCalled();
+      },
     );
 
-    expect(response.status).toBe(201);
-    expect(mockEventCreate).toHaveBeenCalledTimes(1);
+    it("verifies referenced category existence and active state", async () => {
+      mockCategoryFindById.mockResolvedValueOnce(null);
+      const missingCat = await createAdminEvent(BASE_ONLINE_PAYLOAD);
+      expect(missingCat).toMatchObject({
+        ok: false,
+        status: 400,
+        errors: { categoryId: expect.any(String) },
+      });
 
-    const createPayload = mockEventCreate.mock.calls[0]?.[0] as Record<
-      string,
-      unknown
-    >;
-    expect(createPayload).toMatchObject({
-      organizerId: ADMIN_ID,
-      eventCode: expect.stringMatching(/^EVT-2026-[A-Z0-9]{6}$/),
-      status: "DRAFT",
-      visibility: "PUBLIC",
-      totalSpots: 120,
-      availableSpots: 120,
-      amount: 0,
-      currency: DEFAULT_CURRENCY,
+      mockCategoryFindById.mockResolvedValueOnce({
+        _id: { toString: () => CATEGORY_ID },
+        name: "Archived",
+        isActive: false,
+      });
+      const inactiveCat = await createAdminEvent(BASE_ONLINE_PAYLOAD);
+      expect(inactiveCat).toMatchObject({
+        ok: false,
+        status: 400,
+        errors: { categoryId: expect.any(String) },
+      });
+      expect(mockEventCreate).not.toHaveBeenCalled();
     });
-    expect(createPayload.eventCode).not.toBe("LLM-SPOOFED-999");
 
-    const payload = (await response.json()) as {
-      event?: Record<string, unknown>;
-    };
-    expect(payload.event?.createdAt).toBe("2026-12-11T10:00:00.000Z");
-    expect(payload.event?.updatedAt).toBe("2026-12-11T10:00:00.000Z");
+    it("derives trusted backend fields, retries duplicate eventCode collisions safely, and returns serialized event", async () => {
+      mockEventFindOne
+        .mockResolvedValueOnce({ eventCode: "COLLISION-1" })
+        .mockResolvedValue(null);
+      mockEventCreate
+        .mockRejectedValueOnce(
+          Object.assign(new Error("E11000 duplicate key"), { code: 11000 }),
+        )
+        .mockImplementationOnce(async (doc: Record<string, unknown>) => ({
+          _id: { toString: () => "6758c0010000000000000777" },
+          ...doc,
+          createdAt: new Date("2026-12-11T10:00:00.000Z"),
+          updatedAt: new Date("2026-12-11T10:00:00.000Z"),
+        }));
+
+      const result = await createAdminEvent(BASE_ONLINE_PAYLOAD);
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+
+      expect(result.status).toBe(201);
+      expect(mockEventCreate).toHaveBeenCalledTimes(2);
+      const persistedDoc = mockEventCreate.mock.calls[1]?.[0] as Record<
+        string,
+        unknown
+      >;
+      expect(persistedDoc).toMatchObject({
+        organizerId: ADMIN_ID,
+        eventCode: expect.stringMatching(/^EVT-2026-[A-Z0-9]{6}$/),
+        status: "DRAFT",
+        visibility: "PUBLIC",
+        totalSpots: 120,
+        availableSpots: 120,
+        amount: 0,
+        currency: DEFAULT_CURRENCY,
+      });
+      expect(result.event).toMatchObject({
+        organizerId: ADMIN_ID,
+        status: "DRAFT",
+        visibility: "PUBLIC",
+        availableSpots: 120,
+        currency: DEFAULT_CURRENCY,
+        createdAt: "2026-12-11T10:00:00.000Z",
+        updatedAt: "2026-12-11T10:00:00.000Z",
+        category: {
+          id: CATEGORY_ID,
+          name: "Technology",
+          isActive: true,
+        },
+      });
+    });
+
+    it("preserves optional bannerImage, termsAndConditions, and cancellationPolicy via createAdminEvent", async () => {
+      const result = await createAdminEvent({
+        ...BASE_OFFLINE_PAYLOAD,
+        bannerImage: "https://cdn.planzo.test/banners/ai.png",
+        termsAndConditions: "Adhere to code of conduct.",
+        cancellationPolicy: "Full refund before Dec 20.",
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.event).toMatchObject({
+        bannerImage: "https://cdn.planzo.test/banners/ai.png",
+        termsAndConditions: "Adhere to code of conduct.",
+        cancellationPolicy: "Full refund before Dec 20.",
+      });
+    });
   });
 
-  it("creates HYBRID events with both venue fields and onlineMeetingUrl, and rejects HYBRID events missing onlineMeetingUrl", async () => {
+  it("creates HYBRID events with both venue fields and onlineMeetingUrl via POST /api/events, and rejects HYBRID events missing onlineMeetingUrl", async () => {
     const validHybridRes = await POST(createJsonRequest(BASE_HYBRID_PAYLOAD));
     expect(validHybridRes.status).toBe(201);
 
@@ -178,23 +282,7 @@ describe("POST /api/events — AI Admin Assistant event creation contract (integ
     expect(errorPayload.errors?.onlineMeetingUrl).toBeDefined();
   });
 
-  it("rejects availableSpots when supplied directly by admin/LLM", async () => {
-    const response = await POST(
-      createJsonRequest({
-        ...BASE_OFFLINE_PAYLOAD,
-        availableSpots: 10,
-      }),
-    );
-
-    expect(response.status).toBe(400);
-    const payload = (await response.json()) as {
-      errors?: Record<string, string>;
-    };
-    expect(payload.errors?.availableSpots).toBeDefined();
-    expect(mockEventCreate).not.toHaveBeenCalled();
-  });
-
-  it("rejects registration dates that extend past the event start or end dates", async () => {
+  it("rejects registration dates that extend past the event start or end dates on POST /api/events", async () => {
     const response = await POST(
       createJsonRequest({
         ...BASE_ONLINE_PAYLOAD,

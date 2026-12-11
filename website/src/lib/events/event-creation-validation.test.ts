@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CURRENCY } from "@/lib/events/constants";
-import { validateCreateEventInput } from "@/lib/events/validation";
+import {
+  BACKEND_CONTROLLED_EVENT_FIELDS,
+  EventCreateInputSchema,
+  EventCreateSchema,
+  validateEventCreateInput,
+  validateEventCreateTrusted,
+} from "@/lib/events/event-creation-schema";
 
 const CATEGORY_ID = "6758c0010000000000000001";
 
@@ -45,10 +51,25 @@ const VALID_HYBRID_ADMIN_INPUT = {
 
 describe("Event creation validation contract (unit)", () => {
   describe("A. Required admin fields", () => {
-    it("accepts a valid payload containing only required admin inputs without backend-derived eventCode", () => {
-      const result = validateCreateEventInput(VALID_ONLINE_ADMIN_INPUT);
+    it("accepts a valid payload containing only required admin inputs via EventCreateInputSchema", () => {
+      const result = validateEventCreateInput(VALID_ONLINE_ADMIN_INPUT);
 
       expect(result.success).toBe(true);
+      expect(
+        EventCreateInputSchema.safeParse(VALID_ONLINE_ADMIN_INPUT).success,
+      ).toBe(true);
+    });
+
+    it("rejects non-ObjectId categoryId values", () => {
+      const result = validateEventCreateInput({
+        ...VALID_ONLINE_ADMIN_INPUT,
+        categoryId: "not-a-valid-object-id",
+      });
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.errors.categoryId).toBeDefined();
+      }
     });
 
     it.each([
@@ -66,7 +87,7 @@ describe("Event creation validation contract (unit)", () => {
       const payload = { ...VALID_ONLINE_ADMIN_INPUT } as Record<string, unknown>;
       delete payload[field];
 
-      const result = validateCreateEventInput(payload);
+      const result = validateEventCreateInput(payload);
 
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -78,7 +99,7 @@ describe("Event creation validation contract (unit)", () => {
   describe("B. Event type and conditional field rules", () => {
     it("accepts only ONLINE, OFFLINE, and HYBRID event types", () => {
       for (const invalidType of ["IN_PERSON", "VIRTUAL", "METAVERSE", ""]) {
-        const result = validateCreateEventInput({
+        const result = validateEventCreateInput({
           ...VALID_ONLINE_ADMIN_INPUT,
           eventType: invalidType,
         });
@@ -90,7 +111,7 @@ describe("Event creation validation contract (unit)", () => {
     });
 
     it("requires all physical venue fields for OFFLINE and does not require onlineMeetingUrl", () => {
-      expect(validateCreateEventInput(VALID_OFFLINE_ADMIN_INPUT).success).toBe(
+      expect(validateEventCreateInput(VALID_OFFLINE_ADMIN_INPUT).success).toBe(
         true,
       );
 
@@ -108,7 +129,7 @@ describe("Event creation validation contract (unit)", () => {
         >;
         delete incomplete[venueField];
 
-        const result = validateCreateEventInput(incomplete);
+        const result = validateEventCreateInput(incomplete);
         expect(result.success).toBe(false);
         if (!result.success) {
           expect(result.errors[venueField]).toBeDefined();
@@ -117,7 +138,7 @@ describe("Event creation validation contract (unit)", () => {
     });
 
     it("requires onlineMeetingUrl for ONLINE and does not require physical venue fields", () => {
-      expect(validateCreateEventInput(VALID_ONLINE_ADMIN_INPUT).success).toBe(
+      expect(validateEventCreateInput(VALID_ONLINE_ADMIN_INPUT).success).toBe(
         true,
       );
 
@@ -127,7 +148,7 @@ describe("Event creation validation contract (unit)", () => {
       >;
       delete missingUrl.onlineMeetingUrl;
 
-      const result = validateCreateEventInput(missingUrl);
+      const result = validateEventCreateInput(missingUrl);
       expect(result.success).toBe(false);
       if (!result.success) {
         expect(result.errors.onlineMeetingUrl).toBeDefined();
@@ -135,7 +156,7 @@ describe("Event creation validation contract (unit)", () => {
     });
 
     it("requires both all physical venue fields and onlineMeetingUrl for HYBRID", () => {
-      expect(validateCreateEventInput(VALID_HYBRID_ADMIN_INPUT).success).toBe(
+      expect(validateEventCreateInput(VALID_HYBRID_ADMIN_INPUT).success).toBe(
         true,
       );
 
@@ -145,7 +166,7 @@ describe("Event creation validation contract (unit)", () => {
       >;
       delete hybridMissingUrl.onlineMeetingUrl;
 
-      const missingUrlRes = validateCreateEventInput(hybridMissingUrl);
+      const missingUrlRes = validateEventCreateInput(hybridMissingUrl);
       expect(missingUrlRes.success).toBe(false);
       if (!missingUrlRes.success) {
         expect(missingUrlRes.errors.onlineMeetingUrl).toBeDefined();
@@ -157,7 +178,7 @@ describe("Event creation validation contract (unit)", () => {
       >;
       delete hybridMissingCity.city;
 
-      const missingCityRes = validateCreateEventInput(hybridMissingCity);
+      const missingCityRes = validateEventCreateInput(hybridMissingCity);
       expect(missingCityRes.success).toBe(false);
       if (!missingCityRes.success) {
         expect(missingCityRes.errors.city).toBeDefined();
@@ -165,35 +186,51 @@ describe("Event creation validation contract (unit)", () => {
     });
   });
 
-  describe("C. Backend-derived fields cannot be overridden by admin/LLM inputs", () => {
-    it("prevents client/LLM-provided values from overriding organizerId, eventCode, status, visibility, currency, createdAt, or updatedAt", () => {
-      const result = validateCreateEventInput({
+  describe("C. Backend-derived fields are rejected on input and defaulted on EventCreateSchema", () => {
+    it.each(BACKEND_CONTROLLED_EVENT_FIELDS)(
+      "rejects backend-controlled field '%s' when supplied on EventCreateInputSchema",
+      (protectedField) => {
+        const sampleValues: Record<string, unknown> = {
+          organizerId: "6758c0010000000000000900",
+          eventCode: "LLM-SPOOFED-CODE",
+          status: "PUBLISHED",
+          visibility: "PRIVATE",
+          availableSpots: 50,
+          currency: "USD",
+          createdAt: "2020-01-01T00:00:00.000Z",
+          updatedAt: "2020-01-01T00:00:00.000Z",
+        };
+
+        const result = validateEventCreateInput({
+          ...VALID_ONLINE_ADMIN_INPUT,
+          [protectedField]: sampleValues[protectedField],
+        });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+          expect(result.errors[protectedField]).toBeDefined();
+        }
+      },
+    );
+
+    it("applies server defaults (status=DRAFT, visibility=PUBLIC, currency=DEFAULT_CURRENCY) on EventCreateSchema", () => {
+      const parsed = EventCreateSchema.parse({
         ...VALID_ONLINE_ADMIN_INPUT,
-        organizerId: "spoofed-organizer-id",
-        eventCode: "LLM-SPOOFED-CODE",
-        status: "PUBLISHED",
-        visibility: "PRIVATE",
-        currency: "USD",
-        createdAt: "2020-01-01T00:00:00.000Z",
-        updatedAt: "2020-01-01T00:00:00.000Z",
+        organizerId: "6758c0010000000000000900",
+        eventCode: "EVT-2026-TRUST1",
+        availableSpots: VALID_ONLINE_ADMIN_INPUT.totalSpots,
       });
 
-      expect(result.success).toBe(true);
-      if (!result.success) return;
-
-      expect(result.data).not.toHaveProperty("organizerId");
-      expect(result.data).not.toHaveProperty("status");
-      expect(result.data).not.toHaveProperty("createdAt");
-      expect(result.data).not.toHaveProperty("updatedAt");
-      expect(result.data.visibility).toBe("PUBLIC");
-      expect(result.data.currency).toBe(DEFAULT_CURRENCY);
-      expect(result.data.eventCode).not.toBe("LLM-SPOOFED-CODE");
+      expect(parsed.status).toBe("DRAFT");
+      expect(parsed.visibility).toBe("PUBLIC");
+      expect(parsed.currency).toBe(DEFAULT_CURRENCY);
+      expect(parsed.availableSpots).toBe(parsed.totalSpots);
     });
   });
 
   describe("D. Optional fields", () => {
     it("succeeds without bannerImage, termsAndConditions, and cancellationPolicy and preserves them when supplied", () => {
-      const withoutOptionals = validateCreateEventInput(VALID_ONLINE_ADMIN_INPUT);
+      const withoutOptionals = validateEventCreateInput(VALID_ONLINE_ADMIN_INPUT);
       expect(withoutOptionals.success).toBe(true);
       if (withoutOptionals.success) {
         expect(withoutOptionals.data.bannerImage).toBeUndefined();
@@ -201,7 +238,7 @@ describe("Event creation validation contract (unit)", () => {
         expect(withoutOptionals.data.cancellationPolicy).toBeUndefined();
       }
 
-      const withOptionals = validateCreateEventInput({
+      const withOptionals = validateEventCreateInput({
         ...VALID_ONLINE_ADMIN_INPUT,
         bannerImage: "https://cdn.planzo.test/banner.png",
         termsAndConditions: "  Standard event terms apply.  ",
@@ -225,7 +262,7 @@ describe("Event creation validation contract (unit)", () => {
   describe("E. Numeric validation & G. Capacity rules", () => {
     it("enforces positive integer totalSpots and rejects zero, negative, or fractional totalSpots", () => {
       for (const badSpots of [0, -10, 12.5, "50", NaN]) {
-        const result = validateCreateEventInput({
+        const result = validateEventCreateInput({
           ...VALID_ONLINE_ADMIN_INPUT,
           totalSpots: badSpots,
         });
@@ -237,7 +274,7 @@ describe("Event creation validation contract (unit)", () => {
     });
 
     it("allows amount = 0 for free events and rejects negative amounts", () => {
-      const freeRes = validateCreateEventInput({
+      const freeRes = validateEventCreateInput({
         ...VALID_ONLINE_ADMIN_INPUT,
         amount: 0,
       });
@@ -246,7 +283,7 @@ describe("Event creation validation contract (unit)", () => {
         expect(freeRes.data.amount).toBe(0);
       }
 
-      const negativeRes = validateCreateEventInput({
+      const negativeRes = validateEventCreateInput({
         ...VALID_ONLINE_ADMIN_INPUT,
         amount: -0.01,
       });
@@ -256,22 +293,46 @@ describe("Event creation validation contract (unit)", () => {
       }
     });
 
-    it("rejects availableSpots when supplied as an admin/LLM input field", () => {
-      const result = validateCreateEventInput({
+    it("rejects availableSpots on input and enforces availableSpots === totalSpots (and <= totalSpots) on EventCreateSchema", () => {
+      const inputResult = validateEventCreateInput({
         ...VALID_ONLINE_ADMIN_INPUT,
         availableSpots: 50,
       });
 
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.errors.availableSpots).toBeDefined();
+      expect(inputResult.success).toBe(false);
+      if (!inputResult.success) {
+        expect(inputResult.errors.availableSpots).toBeDefined();
+      }
+
+      const exceedingResult = validateEventCreateTrusted({
+        ...VALID_ONLINE_ADMIN_INPUT,
+        organizerId: "6758c0010000000000000900",
+        eventCode: "EVT-2026-CAP001",
+        totalSpots: 100,
+        availableSpots: 150,
+      });
+      expect(exceedingResult.success).toBe(false);
+      if (!exceedingResult.success) {
+        expect(exceedingResult.errors.availableSpots).toBeDefined();
+      }
+
+      const mismatchedResult = validateEventCreateTrusted({
+        ...VALID_ONLINE_ADMIN_INPUT,
+        organizerId: "6758c0010000000000000900",
+        eventCode: "EVT-2026-CAP002",
+        totalSpots: 100,
+        availableSpots: 80,
+      });
+      expect(mismatchedResult.success).toBe(false);
+      if (!mismatchedResult.success) {
+        expect(mismatchedResult.errors.availableSpots).toBeDefined();
       }
     });
   });
 
   describe("F. Date validation rules", () => {
     it("accepts valid ISO date ranges where registration precedes event dates", () => {
-      const result = validateCreateEventInput(VALID_ONLINE_ADMIN_INPUT);
+      const result = validateEventCreateInput(VALID_ONLINE_ADMIN_INPUT);
       expect(result.success).toBe(true);
       if (!result.success) return;
 
@@ -282,7 +343,7 @@ describe("Event creation validation contract (unit)", () => {
     });
 
     it("rejects invalid date strings, endDate <= startDate, and registrationEndDate <= registrationStartDate", () => {
-      const invalidDateRes = validateCreateEventInput({
+      const invalidDateRes = validateEventCreateInput({
         ...VALID_ONLINE_ADMIN_INPUT,
         startDate: "not-a-valid-date",
         endDate: "invalid-end",
@@ -297,7 +358,7 @@ describe("Event creation validation contract (unit)", () => {
         expect(invalidDateRes.errors.registrationEndDate).toBeDefined();
       }
 
-      const invertedOrderRes = validateCreateEventInput({
+      const invertedOrderRes = validateEventCreateInput({
         ...VALID_ONLINE_ADMIN_INPUT,
         startDate: "2026-12-25T17:00:00.000Z",
         endDate: "2026-12-25T09:00:00.000Z",
@@ -312,7 +373,7 @@ describe("Event creation validation contract (unit)", () => {
     });
 
     it("rejects registration windows that start or end after the event has started or ended", () => {
-      const regAfterEventRes = validateCreateEventInput({
+      const regAfterEventRes = validateEventCreateInput({
         ...VALID_ONLINE_ADMIN_INPUT,
         startDate: "2026-12-20T09:00:00.000Z",
         endDate: "2026-12-20T17:00:00.000Z",

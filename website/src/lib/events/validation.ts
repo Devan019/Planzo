@@ -81,25 +81,25 @@ export type EventValidationResult<T> =
   | { success: true; data: T }
   | { success: false; errors: Record<string, string> };
 
-const MAX_TITLE_LENGTH = 255;
-const MAX_DESCRIPTION_LENGTH = 5000;
-const MAX_EVENT_CODE_LENGTH = 50;
-const MAX_VENUE_NAME_LENGTH = 255;
-const MAX_VENUE_ADDRESS_LENGTH = 2000;
-const MAX_GEO_LENGTH = 100;
-const MAX_POSTAL_CODE_LENGTH = 20;
-const MAX_URL_LENGTH = 2000;
-const MAX_BANNER_IMAGE_LENGTH = 3_000_000;
-const MAX_POLICY_LENGTH = 10_000;
+export const MAX_TITLE_LENGTH = 255;
+export const MAX_DESCRIPTION_LENGTH = 5000;
+export const MAX_EVENT_CODE_LENGTH = 50;
+export const MAX_VENUE_NAME_LENGTH = 255;
+export const MAX_VENUE_ADDRESS_LENGTH = 2000;
+export const MAX_GEO_LENGTH = 100;
+export const MAX_POSTAL_CODE_LENGTH = 20;
+export const MAX_URL_LENGTH = 2000;
+export const MAX_BANNER_IMAGE_LENGTH = 3_000_000;
+export const MAX_POLICY_LENGTH = 10_000;
 const MAX_ATTENDEE_NAME_LENGTH = 120;
 const MAX_ATTENDEE_EMAIL_LENGTH = 255;
 const MAX_ATTENDEE_CONTACT_LENGTH = 20;
-const MAX_AMOUNT_DECIMAL_10_2 = 99_999_999.99;
+export const MAX_AMOUNT_DECIMAL_10_2 = 99_999_999.99;
 
-const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
+export const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
 const ATTENDEE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const ATTENDEE_CONTACT_CHAR_REGEX = /^\+?[\d\s\-()]+$/;
-const DATA_IMAGE_REGEX =
+export const DATA_IMAGE_REGEX =
   /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 
 export const DEFAULT_EVENT_PAGE = 1;
@@ -198,7 +198,7 @@ function validateOptionalText(
   return { value: trimmed };
 }
 
-function isValidHttpUrl(value: string): boolean {
+export function isValidHttpUrl(value: string): boolean {
   try {
     const parsed = new URL(value);
     return parsed.protocol === "http:" || parsed.protocol === "https:";
@@ -528,9 +528,36 @@ export function validateCreateEventInput(
       "Registration end date must be after registration start date.";
   }
 
+  if (
+    regStartResult.date &&
+    startDateResult.date &&
+    regStartResult.date.getTime() >= startDateResult.date.getTime()
+  ) {
+    errors.registrationStartDate =
+      "Registration start date must be before event start date.";
+  }
+
+  if (
+    regEndResult.date &&
+    endDateResult.date &&
+    regEndResult.date.getTime() > endDateResult.date.getTime()
+  ) {
+    errors.registrationEndDate =
+      "Registration end date must be on or before event end date.";
+  }
+
+  if (
+    regEndResult.date &&
+    startDateResult.date &&
+    regEndResult.date.getTime() > startDateResult.date.getTime()
+  ) {
+    errors.registrationEndDate =
+      "Registration end date must be on or before event start date.";
+  }
+
   const eventType = eventTypeResult.value;
   const requiresVenue = eventType === "OFFLINE" || eventType === "HYBRID";
-  const requiresOnlineUrl = eventType === "ONLINE";
+  const requiresOnlineUrl = eventType === "ONLINE" || eventType === "HYBRID";
 
   const venueNameRes = requiresVenue
     ? validateRequiredText(input.venueName, "Venue name", MAX_VENUE_NAME_LENGTH)
@@ -589,8 +616,7 @@ export function validateCreateEventInput(
   if (onlineMeetingUrlRes.error) {
     errors.onlineMeetingUrl = onlineMeetingUrlRes.error;
   } else if (requiresOnlineUrl && !onlineMeetingUrlRes.value) {
-    errors.onlineMeetingUrl =
-      "Online meeting URL is required for ONLINE events.";
+    errors.onlineMeetingUrl = `Online meeting URL is required for ${eventType} events.`;
   }
 
   const bannerImageRes = validateOptionalBannerImage(input.bannerImage);
