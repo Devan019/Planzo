@@ -152,7 +152,7 @@ function matchesIdFilter(
   return false;
 }
 
-function makeChainableQuery<T extends Record<string, unknown>>(
+function makeChainableQuery<T extends object>(
   getItems: () => T[],
   populateFn?: (items: T[], path: string) => T[],
 ) {
@@ -170,8 +170,8 @@ function makeChainableQuery<T extends Record<string, unknown>>(
       if (entries.length > 0) {
         const [field, dir] = entries[0];
         items = [...items].sort((a, b) => {
-          const av = a[field];
-          const bv = b[field];
+          const av = (a as Record<string, unknown>)[field];
+          const bv = (b as Record<string, unknown>)[field];
           const at = av instanceof Date ? av.getTime() : Number(av ?? 0);
           const bt = bv instanceof Date ? bv.getTime() : Number(bv ?? 0);
           return (at - bt) * dir;

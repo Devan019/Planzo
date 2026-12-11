@@ -1,7 +1,12 @@
 import { Schema, model, models, type Model, type Types } from "mongoose";
 import { DEFAULT_CURRENCY } from "@/lib/events/constants";
 
-export const BOOKING_STATUSES = ["PENDING", "CONFIRMED", "CANCELLED"] as const;
+export const BOOKING_STATUSES = [
+  "PENDING",
+  "CONFIRMED",
+  "CANCELLED",
+  "EXPIRED",
+] as const;
 
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 

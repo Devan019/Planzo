@@ -204,11 +204,44 @@ export function serializeEvent(event: SerializableEvent): SerializedEvent {
   };
 }
 
+interface PopulatedBookingEventLike {
+  _id?: { toString(): string };
+  id?: string;
+  title?: string;
+  eventCode?: string;
+  eventType?: string;
+  status?: string;
+  startDate?: Date | string;
+  endDate?: Date | string;
+  venueName?: string;
+  city?: string;
+  onlineMeetingUrl?: string;
+  amount?: number;
+  currency?: string;
+  bannerImage?: string;
+}
+
+export interface BookingEventSummary {
+  id: string;
+  title: string;
+  eventCode: string;
+  eventType: string;
+  status: string;
+  startDate: string;
+  endDate: string;
+  venueName?: string;
+  city?: string;
+  onlineMeetingUrl?: string;
+  amount?: number;
+  currency?: string;
+  bannerImage?: string;
+}
+
 export interface SerializableBooking {
   _id?: { toString(): string };
   id?: string;
   userId: { toString(): string } | string;
-  eventId: { toString(): string } | string;
+  eventId: { toString(): string } | PopulatedBookingEventLike | string;
   totalTickets: number;
   totalAmount: number;
   currency?: string;
@@ -227,6 +260,11 @@ export interface SerializedBooking {
   status: string;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface SerializedBookingWithDetails extends SerializedBooking {
+  event: BookingEventSummary | null;
+  tickets: SerializedTicket[];
 }
 
 export interface SerializableTicket {
@@ -252,6 +290,48 @@ export interface SerializedTicket {
   updatedAt?: string;
 }
 
+function isPopulatedBookingEvent(
+  value: SerializableBooking["eventId"],
+): value is PopulatedBookingEventLike {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "title" in value &&
+    typeof value.title === "string"
+  );
+}
+
+/**
+ * Extracts a concise event summary from a populated Booking.eventId reference.
+ */
+export function serializeBookingEventSummary(
+  eventRef: SerializableBooking["eventId"],
+): BookingEventSummary | null {
+  if (!isPopulatedBookingEvent(eventRef)) {
+    return null;
+  }
+
+  const id = eventRef._id ? eventRef._id.toString() : (eventRef.id ?? "");
+
+  return {
+    id,
+    title: eventRef.title ?? "",
+    eventCode: eventRef.eventCode ?? "",
+    eventType: eventRef.eventType ?? "",
+    status: eventRef.status ?? "",
+    startDate: eventRef.startDate ? toIsoString(eventRef.startDate) : "",
+    endDate: eventRef.endDate ? toIsoString(eventRef.endDate) : "",
+    ...(eventRef.venueName ? { venueName: eventRef.venueName } : {}),
+    ...(eventRef.city ? { city: eventRef.city } : {}),
+    ...(eventRef.onlineMeetingUrl
+      ? { onlineMeetingUrl: eventRef.onlineMeetingUrl }
+      : {}),
+    ...(eventRef.amount !== undefined ? { amount: eventRef.amount } : {}),
+    ...(eventRef.currency ? { currency: eventRef.currency } : {}),
+    ...(eventRef.bannerImage ? { bannerImage: eventRef.bannerImage } : {}),
+  };
+}
+
 /**
  * Serializes a Mongoose Booking document or lean object into a clean API response shape.
  */
@@ -260,16 +340,24 @@ export function serializeBooking(
 ): SerializedBooking {
   const id = booking._id ? booking._id.toString() : (booking.id ?? "");
 
+  let eventId = "";
+  if (typeof booking.eventId === "string") {
+    eventId = booking.eventId;
+  } else if (isPopulatedBookingEvent(booking.eventId)) {
+    eventId = booking.eventId._id
+      ? booking.eventId._id.toString()
+      : (booking.eventId.id ?? "");
+  } else if (booking.eventId) {
+    eventId = booking.eventId.toString();
+  }
+
   return {
     id,
     userId:
       typeof booking.userId === "string"
         ? booking.userId
         : booking.userId.toString(),
-    eventId:
-      typeof booking.eventId === "string"
-        ? booking.eventId
-        : booking.eventId.toString(),
+    eventId,
     totalTickets: booking.totalTickets,
     totalAmount: booking.totalAmount,
     currency: booking.currency ?? DEFAULT_CURRENCY,

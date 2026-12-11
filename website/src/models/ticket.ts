@@ -1,6 +1,11 @@
 import { Schema, model, models, type Model, type Types } from "mongoose";
 
-export const TICKET_STATUSES = ["PENDING", "CONFIRMED", "CANCELLED"] as const;
+export const TICKET_STATUSES = [
+  "PENDING",
+  "CONFIRMED",
+  "CANCELLED",
+  "EXPIRED",
+] as const;
 
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
