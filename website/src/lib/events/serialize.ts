@@ -275,6 +275,9 @@ export interface SerializableTicket {
   userId: { toString(): string } | string;
   ticketCode: string;
   status: string;
+  attendeeName?: string;
+  attendeeEmail?: string;
+  attendeeContactNo?: string;
   createdAt?: Date | string;
   updatedAt?: Date | string;
 }
@@ -286,6 +289,9 @@ export interface SerializedTicket {
   userId: string;
   ticketCode: string;
   status: string;
+  attendeeName?: string;
+  attendeeEmail?: string;
+  attendeeContactNo?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -389,6 +395,15 @@ export function serializeTicket(ticket: SerializableTicket): SerializedTicket {
         : ticket.userId.toString(),
     ticketCode: ticket.ticketCode,
     status: ticket.status,
+    ...(ticket.attendeeName !== undefined
+      ? { attendeeName: ticket.attendeeName }
+      : {}),
+    ...(ticket.attendeeEmail !== undefined
+      ? { attendeeEmail: ticket.attendeeEmail }
+      : {}),
+    ...(ticket.attendeeContactNo !== undefined
+      ? { attendeeContactNo: ticket.attendeeContactNo }
+      : {}),
     ...(ticket.createdAt ? { createdAt: toIsoString(ticket.createdAt) } : {}),
     ...(ticket.updatedAt ? { updatedAt: toIsoString(ticket.updatedAt) } : {}),
   };

@@ -333,18 +333,33 @@ export function MyBookingsWorkspace({
                             {booking.tickets.map((ticket) => (
                               <li
                                 key={ticket.id}
-                                className="flex items-center justify-between rounded-xl border border-border bg-surface-muted/30 px-3 py-2 text-xs"
+                                className="flex flex-col gap-1 rounded-xl border border-border bg-surface-muted/30 px-3 py-2 text-xs"
                               >
-                                <span className="font-mono font-semibold text-foreground">
-                                  {ticket.ticketCode}
-                                </span>
-                                <StatusBadge
-                                  label={ticket.status}
-                                  variant={
-                                    BOOKING_STATUS_VARIANTS[ticket.status] ??
-                                    "neutral"
-                                  }
-                                />
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-mono font-semibold text-foreground">
+                                    {ticket.ticketCode}
+                                  </span>
+                                  <StatusBadge
+                                    label={ticket.status}
+                                    variant={
+                                      BOOKING_STATUS_VARIANTS[ticket.status] ??
+                                      "neutral"
+                                    }
+                                  />
+                                </div>
+                                {ticket.attendeeName ? (
+                                  <p className="text-[11px] text-muted">
+                                    <span className="font-medium text-foreground">
+                                      {ticket.attendeeName}
+                                    </span>
+                                    {ticket.attendeeEmail
+                                      ? ` · ${ticket.attendeeEmail}`
+                                      : ""}
+                                    {ticket.attendeeContactNo
+                                      ? ` · ${ticket.attendeeContactNo}`
+                                      : ""}
+                                  </p>
+                                ) : null}
                               </li>
                             ))}
                           </ul>

@@ -144,6 +144,14 @@ function createBookRequest(eventId: string, body: unknown): Request {
   });
 }
 
+function buildAttendees(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    name: `Attendee ${index + 1}`,
+    email: `attendee${index + 1}@planzo.in`,
+    contactNo: `987654321${index}`,
+  }));
+}
+
 function createContext(id: string): { params: Promise<{ id: string }> } {
   return { params: Promise.resolve({ id }) };
 }
@@ -386,7 +394,10 @@ describe("POST /api/events/:id/book", () => {
 
   it("1 & 2 & 3. Successfully books tickets, returns 201 Created, creates 1 Booking and N Tickets, and decreases availableSpots", async () => {
     const response = await POST(
-      createBookRequest(EVENT_ID, { tickets: 2 }),
+      createBookRequest(EVENT_ID, {
+        tickets: 2,
+        attendees: buildAttendees(2),
+      }),
       createContext(EVENT_ID),
     );
     const payload = (await response.json()) as BookResponseBody;
@@ -432,7 +443,10 @@ describe("POST /api/events/:id/book", () => {
     expect(
       (
         await POST(
-          createBookRequest("invalid-id", { tickets: 1 }),
+          createBookRequest("invalid-id", {
+            tickets: 1,
+            attendees: buildAttendees(1),
+          }),
           createContext("invalid-id"),
         )
       ).status,
@@ -445,7 +459,10 @@ describe("POST /api/events/:id/book", () => {
 
   it("5. Returns 404 Not Found when the event does not exist", async () => {
     const response = await POST(
-      createBookRequest(MISSING_EVENT_ID, { tickets: 2 }),
+      createBookRequest(MISSING_EVENT_ID, {
+        tickets: 2,
+        attendees: buildAttendees(2),
+      }),
       createContext(MISSING_EVENT_ID),
     );
     const payload = (await response.json()) as BookResponseBody;
@@ -461,20 +478,26 @@ describe("POST /api/events/:id/book", () => {
     target.availableSpots = 2;
 
     const exceedRes = await POST(
-      createBookRequest(EVENT_ID, { tickets: 3 }),
+      createBookRequest(EVENT_ID, {
+        tickets: 3,
+        attendees: buildAttendees(3),
+      }),
       createContext(EVENT_ID),
     );
-    expect([400, 409]).toContain(exceedRes.status);
+    expect(exceedRes.status).toBe(409);
     expect(eventsStore.get(EVENT_ID)?.availableSpots).toBe(2);
     expect(bookingsStore.size).toBe(0);
     expect(ticketsStore.size).toBe(0);
 
     target.availableSpots = 0;
     const soldOutRes = await POST(
-      createBookRequest(EVENT_ID, { tickets: 1 }),
+      createBookRequest(EVENT_ID, {
+        tickets: 1,
+        attendees: buildAttendees(1),
+      }),
       createContext(EVENT_ID),
     );
-    expect([400, 409]).toContain(soldOutRes.status);
+    expect(soldOutRes.status).toBe(409);
     expect(bookingsStore.size).toBe(0);
     expect(ticketsStore.size).toBe(0);
   });
@@ -483,7 +506,10 @@ describe("POST /api/events/:id/book", () => {
     mockAuth.mockResolvedValueOnce(null);
 
     const response = await POST(
-      createBookRequest(EVENT_ID, { tickets: 2 }),
+      createBookRequest(EVENT_ID, {
+        tickets: 2,
+        attendees: buildAttendees(2),
+      }),
       createContext(EVENT_ID),
     );
 
@@ -495,7 +521,10 @@ describe("POST /api/events/:id/book", () => {
 
   it("8. Generates unique ticket codes for every booked ticket", async () => {
     const response = await POST(
-      createBookRequest(EVENT_ID, { tickets: 4 }),
+      createBookRequest(EVENT_ID, {
+        tickets: 4,
+        attendees: buildAttendees(4),
+      }),
       createContext(EVENT_ID),
     );
     const payload = (await response.json()) as BookResponseBody;
@@ -514,7 +543,10 @@ describe("POST /api/events/:id/book", () => {
 
   it("9. Persists proper Booking and Ticket relationships with User and Event", async () => {
     const response = await POST(
-      createBookRequest(EVENT_ID, { tickets: 2 }),
+      createBookRequest(EVENT_ID, {
+        tickets: 2,
+        attendees: buildAttendees(2),
+      }),
       createContext(EVENT_ID),
     );
     const payload = (await response.json()) as BookResponseBody;
@@ -546,7 +578,10 @@ describe("POST /api/events/:id/book", () => {
     );
 
     const ticketFailRes = await POST(
-      createBookRequest(EVENT_ID, { tickets: 3 }),
+      createBookRequest(EVENT_ID, {
+        tickets: 3,
+        attendees: buildAttendees(3),
+      }),
       createContext(EVENT_ID),
     );
 
@@ -560,7 +595,10 @@ describe("POST /api/events/:id/book", () => {
     );
 
     const bookingFailRes = await POST(
-      createBookRequest(EVENT_ID, { tickets: 2 }),
+      createBookRequest(EVENT_ID, {
+        tickets: 2,
+        attendees: buildAttendees(2),
+      }),
       createContext(EVENT_ID),
     );
 
@@ -595,8 +633,20 @@ describe("POST /api/events/:id/book", () => {
       });
 
     const [resA, resB] = await Promise.all([
-      POST(createBookRequest(EVENT_ID, { tickets: 2 }), createContext(EVENT_ID)),
-      POST(createBookRequest(EVENT_ID, { tickets: 2 }), createContext(EVENT_ID)),
+      POST(
+        createBookRequest(EVENT_ID, {
+          tickets: 2,
+          attendees: buildAttendees(2),
+        }),
+        createContext(EVENT_ID),
+      ),
+      POST(
+        createBookRequest(EVENT_ID, {
+          tickets: 2,
+          attendees: buildAttendees(2),
+        }),
+        createContext(EVENT_ID),
+      ),
     ]);
 
     const statuses = [resA.status, resB.status].sort((a, b) => a - b);
@@ -612,6 +662,7 @@ describe("POST /api/events/:id/book", () => {
     const response = await POST(
       createBookRequest(EVENT_ID, {
         tickets: 3,
+        attendees: buildAttendees(3),
         userId: "spoofed_user_999",
         totalAmount: 0,
         status: "PENDING",
@@ -639,7 +690,10 @@ describe("POST /api/events/:id/book", () => {
     target.startDate = new Date(Date.now() - 2 * 86_400_000);
     target.endDate = new Date(Date.now() - 86_400_000);
     const pastRes = await POST(
-      createBookRequest(EVENT_ID, { tickets: 1 }),
+      createBookRequest(EVENT_ID, {
+        tickets: 1,
+        attendees: buildAttendees(1),
+      }),
       createContext(EVENT_ID),
     );
     expect(pastRes.status).toBe(400);
@@ -649,7 +703,10 @@ describe("POST /api/events/:id/book", () => {
     target.endDate = new Date(Date.now() + 8 * 86_400_000);
     target.status = "DRAFT";
     const draftRes = await POST(
-      createBookRequest(EVENT_ID, { tickets: 1 }),
+      createBookRequest(EVENT_ID, {
+        tickets: 1,
+        attendees: buildAttendees(1),
+      }),
       createContext(EVENT_ID),
     );
     expect(draftRes.status).toBe(400);

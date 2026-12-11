@@ -420,9 +420,21 @@ describe("validateOrganizeEventsQuery", () => {
 });
 
 describe("validateBookEventInput", () => {
-  it("accepts positive integer tickets and strips unexpected fields", () => {
+  it("accepts positive integer tickets with valid attendees and strips unexpected fields", () => {
     const result = validateBookEventInput({
-      tickets: 3,
+      tickets: 2,
+      attendees: [
+        {
+          name: "  John Doe  ",
+          email: "  JOHN@EXAMPLE.COM  ",
+          contactNo: " 9876543210 ",
+        },
+        {
+          name: "Jane Doe",
+          email: "jane@example.com",
+          contactNo: "+91 9876543211",
+        },
+      ],
       userId: "spoofed_user",
       totalAmount: 0,
       status: "CONFIRMED",
@@ -430,7 +442,21 @@ describe("validateBookEventInput", () => {
 
     expect(result).toEqual({
       success: true,
-      data: { tickets: 3 },
+      data: {
+        tickets: 2,
+        attendees: [
+          {
+            name: "John Doe",
+            email: "john@example.com",
+            contactNo: "9876543210",
+          },
+          {
+            name: "Jane Doe",
+            email: "jane@example.com",
+            contactNo: "+91 9876543211",
+          },
+        ],
+      },
     });
   });
 

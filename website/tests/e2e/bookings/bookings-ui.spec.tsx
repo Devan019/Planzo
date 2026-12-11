@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockRedirect, mockGetCurrentUser } = vi.hoisted(() => ({
@@ -143,8 +144,19 @@ describe("Bookings & Event Booking UI pages (E2E)", () => {
       }),
     );
 
-    expect(
+    const user = userEvent.setup();
+    await user.click(
       await screen.findByRole("button", { name: /book tickets/i }),
-    ).toBeInTheDocument();
+    );
+
+    const dialog = await screen.findByRole("dialog", {
+      name: /attendee details/i,
+    });
+    expect(within(dialog).getByLabelText(/full name/i)).toHaveValue(
+      "Aarav Sharma",
+    );
+    expect(within(dialog).getByLabelText(/email address/i)).toHaveValue(
+      "aarav@planzo.in",
+    );
   });
 });

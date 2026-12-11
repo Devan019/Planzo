@@ -80,7 +80,7 @@ export async function POST(
     );
   }
 
-  const { tickets } = validation.data;
+  const { tickets, attendees } = validation.data;
 
   let session: mongoose.ClientSession | null = null;
   let reservedSeatsWithoutTx = false;
@@ -185,13 +185,19 @@ export async function POST(
       uniqueCodes.add(generateTicketCode(existingEvent.startDate));
     }
 
-    const ticketDocs = Array.from(uniqueCodes).map((ticketCode) => ({
-      bookingId: createdBooking._id,
-      eventId: id,
-      userId,
-      ticketCode,
-      status: "CONFIRMED" as const,
-    }));
+    const ticketDocs = Array.from(uniqueCodes).map((ticketCode, index) => {
+      const attendee = attendees[index];
+      return {
+        bookingId: createdBooking._id,
+        eventId: id,
+        userId,
+        ticketCode,
+        status: "CONFIRMED" as const,
+        attendeeName: attendee.name,
+        attendeeEmail: attendee.email,
+        attendeeContactNo: attendee.contactNo,
+      };
+    });
 
     const createdTickets = await Ticket.insertMany(
       ticketDocs,

@@ -8,9 +8,15 @@ import { EventApiError, fetchEventById } from "@/lib/events/client";
 import { DEFAULT_CURRENCY } from "@/lib/events/constants";
 import type { SerializedEvent } from "@/lib/events/serialize";
 
+export interface DefaultAttendeeInfo {
+  name?: string;
+  email?: string;
+}
+
 export interface EventDetailViewProps {
   eventId: string;
   isAuthenticated?: boolean;
+  defaultAttendee?: DefaultAttendeeInfo;
 }
 
 const STATUS_BADGE_VARIANTS: Record<string, StatusVariant> = {
@@ -46,6 +52,7 @@ function formatDate(value: string): string {
 export function EventDetailView({
   eventId,
   isAuthenticated = true,
+  defaultAttendee,
 }: EventDetailViewProps) {
   const [event, setEvent] = useState<SerializedEvent | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -225,6 +232,7 @@ export function EventDetailView({
         <EventBookingPanel
           event={event}
           isAuthenticated={isAuthenticated}
+          defaultAttendee={defaultAttendee}
           onBookingSuccess={(updatedAvailableSpots) =>
             setEvent((prev) =>
               prev ? { ...prev, availableSpots: updatedAvailableSpots } : prev,

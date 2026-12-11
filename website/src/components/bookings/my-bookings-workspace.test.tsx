@@ -34,6 +34,9 @@ const SAMPLE_BOOKINGS: SerializedBookingWithDetails[] = [
         userId: CURRENT_USER_ID,
         ticketCode: "TKT-2026-CONF0001",
         status: "CONFIRMED",
+        attendeeName: "John Doe",
+        attendeeEmail: "john@example.com",
+        attendeeContactNo: "9876543210",
       },
       {
         id: "tkt_2",
@@ -183,6 +186,7 @@ describe("MyBookingsWorkspace", () => {
     expect(screen.getByText("₹1,598")).toBeInTheDocument();
     expect(screen.getByText("TKT-2026-CONF0001")).toBeInTheDocument();
     expect(screen.getByText("TKT-2026-CONF0002")).toBeInTheDocument();
+    expect(screen.getByText("John Doe")).toBeInTheDocument();
 
     // EXPIRED booking has no Cancel Booking button
     const expiredCard = screen.getByTestId(

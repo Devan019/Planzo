@@ -258,12 +258,16 @@ describe("events API client", () => {
         ),
       );
 
-    await bookEvent("evt_1", 2);
+    const attendees = [
+      { name: "John Doe", email: "john@example.com", contactNo: "9876543210" },
+      { name: "Jane Doe", email: "jane@example.com", contactNo: "9876543211" },
+    ];
+    await bookEvent("evt_1", 2, attendees);
     expect(globalThis.fetch).toHaveBeenCalledWith(
       "/api/events/evt_1/book",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ tickets: 2 }),
+        body: JSON.stringify({ tickets: 2, attendees }),
       }),
     );
 

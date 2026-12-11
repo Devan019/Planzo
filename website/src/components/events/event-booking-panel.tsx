@@ -2,19 +2,20 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { StatusBadge } from "@/components/ui/status-badge";
 import {
-  bookEvent,
-  type BookEventResponse,
-  EventApiError,
-} from "@/lib/events/client";
+  AttendeeDetailsDialog,
+  type DefaultAttendeeInfo,
+} from "@/components/events/attendee-details-dialog";
+import { StatusBadge } from "@/components/ui/status-badge";
+import type { BookEventResponse } from "@/lib/events/client";
 import { DEFAULT_CURRENCY } from "@/lib/events/constants";
 import type { SerializedEvent } from "@/lib/events/serialize";
-import { validateBookEventInput } from "@/lib/events/validation";
+import { validateBookTicketCount } from "@/lib/events/validation";
 
 export interface EventBookingPanelProps {
   event: SerializedEvent;
   isAuthenticated: boolean;
+  defaultAttendee?: DefaultAttendeeInfo;
   onBookingSuccess: (updatedAvailableSpots: number) => void;
 }
 
@@ -35,10 +36,13 @@ function formatInr(amount: number): string {
 export function EventBookingPanel({
   event,
   isAuthenticated,
+  defaultAttendee,
   onBookingSuccess,
 }: EventBookingPanelProps) {
   const [ticketsInput, setTicketsInput] = useState("1");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingBookingCount, setPendingBookingCount] = useState<number | null>(
+    null,
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<BookEventResponse | null>(
     null,
@@ -61,9 +65,9 @@ export function EventBookingPanel({
       : 0;
   const computedTotal = Math.round(event.amount * validQuantity * 100) / 100;
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  function handleOpenAttendeeForm(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (pendingBookingCount !== null) return;
 
     setErrorMessage(null);
 
@@ -74,7 +78,7 @@ export function EventBookingPanel({
 
     const rawTickets =
       ticketsInput.trim() === "" ? undefined : Number(ticketsInput.trim());
-    const validation = validateBookEventInput({ tickets: rawTickets });
+    const validation = validateBookTicketCount(rawTickets);
 
     if (!validation.success) {
       setErrorMessage(
@@ -92,27 +96,14 @@ export function EventBookingPanel({
       return;
     }
 
-    setIsSubmitting(true);
-    try {
-      const res = await bookEvent(event.id, validation.data.tickets);
-      setConfirmation(res);
-      setTicketsInput("1");
-      onBookingSuccess(res.event.availableSpots);
-    } catch (error: unknown) {
-      if (error instanceof EventApiError) {
-        if (error.status === 401) {
-          setErrorMessage("Please sign in to book tickets.");
-        } else {
-          setErrorMessage(
-            error.fieldErrors.tickets ?? error.message,
-          );
-        }
-      } else {
-        setErrorMessage("Network error while booking tickets. Please try again.");
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
+    setPendingBookingCount(validation.data.tickets);
+  }
+
+  function handleBookingComplete(res: BookEventResponse) {
+    setPendingBookingCount(null);
+    setConfirmation(res);
+    setTicketsInput("1");
+    onBookingSuccess(res.event.availableSpots);
   }
 
   function adjustTickets(delta: number) {
@@ -180,7 +171,7 @@ export function EventBookingPanel({
       ) : (
         <form
           noValidate
-          onSubmit={handleSubmit}
+          onSubmit={handleOpenAttendeeForm}
           className="mt-4 flex flex-col gap-4"
         >
           {errorMessage ? (
@@ -204,7 +195,7 @@ export function EventBookingPanel({
                 <button
                   type="button"
                   aria-label="Decrease ticket quantity"
-                  disabled={isSubmitting || validQuantity <= 1}
+                  disabled={validQuantity <= 1}
                   onClick={() => adjustTickets(-1)}
                   className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface-muted text-sm font-semibold text-foreground transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -227,9 +218,7 @@ export function EventBookingPanel({
                 <button
                   type="button"
                   aria-label="Increase ticket quantity"
-                  disabled={
-                    isSubmitting || validQuantity >= event.availableSpots
-                  }
+                  disabled={validQuantity >= event.availableSpots}
                   onClick={() => adjustTickets(1)}
                   className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface-muted text-sm font-semibold text-foreground transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -252,10 +241,9 @@ export function EventBookingPanel({
 
             <button
               type="submit"
-              disabled={isSubmitting}
               className="rounded-xl bg-primary px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isSubmitting ? "Booking..." : "Book Tickets"}
+              Book Tickets
             </button>
           </div>
         </form>
@@ -302,17 +290,30 @@ export function EventBookingPanel({
               {confirmation.tickets.map((ticket) => (
                 <li
                   key={ticket.id}
-                  className="flex items-center justify-between rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs"
+                  className="flex flex-col gap-1 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs"
                 >
-                  <span className="font-mono font-semibold text-foreground">
-                    {ticket.ticketCode}
-                  </span>
-                  <StatusBadge
-                    label={ticket.status}
-                    variant={
-                      ticket.status === "CONFIRMED" ? "success" : "warning"
-                    }
-                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-foreground">
+                      {ticket.ticketCode}
+                    </span>
+                    <StatusBadge
+                      label={ticket.status}
+                      variant={
+                        ticket.status === "CONFIRMED" ? "success" : "warning"
+                      }
+                    />
+                  </div>
+                  {ticket.attendeeName ? (
+                    <p className="text-[11px] text-emerald-900/90">
+                      <span className="font-medium text-foreground">
+                        {ticket.attendeeName}
+                      </span>
+                      {ticket.attendeeEmail ? ` · ${ticket.attendeeEmail}` : ""}
+                      {ticket.attendeeContactNo
+                        ? ` · ${ticket.attendeeContactNo}`
+                        : ""}
+                    </p>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -327,6 +328,19 @@ export function EventBookingPanel({
             </Link>
           </div>
         </div>
+      ) : null}
+      {pendingBookingCount !== null ? (
+        <AttendeeDetailsDialog
+          eventId={event.id}
+          eventTitle={event.title}
+          ticketCount={pendingBookingCount}
+          totalAmountLabel={formatInr(
+            Math.round(event.amount * pendingBookingCount * 100) / 100,
+          )}
+          defaultAttendee={defaultAttendee}
+          onBookingComplete={handleBookingComplete}
+          onClose={() => setPendingBookingCount(null)}
+        />
       ) : null}
     </section>
   );

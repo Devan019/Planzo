@@ -36,6 +36,9 @@ describe("Booking and Ticket Mongoose models", () => {
       eventId: new Types.ObjectId(),
       userId: new Types.ObjectId(),
       ticketCode: "tkt-2026-abc12345",
+      attendeeName: "Aarav Sharma",
+      attendeeEmail: "aarav@planzo.in",
+      attendeeContactNo: "9876543210",
     });
 
     expect(ticket._id).toBeInstanceOf(Types.ObjectId);

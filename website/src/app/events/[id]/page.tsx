@@ -18,7 +18,13 @@ export async function EventDetailPageContent({
   }
 
   const { id } = await params;
-  return <EventDetailView eventId={id} isAuthenticated={Boolean(user)} />;
+  return (
+    <EventDetailView
+      eventId={id}
+      isAuthenticated={Boolean(user)}
+      defaultAttendee={{ name: user.name, email: user.email }}
+    />
+  );
 }
 
 export default function EventDetailPage({ params }: EventDetailPageProps) {

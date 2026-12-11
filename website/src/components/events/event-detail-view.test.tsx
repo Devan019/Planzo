@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventDetailView } from "@/components/events/event-detail-view";
@@ -48,7 +48,7 @@ describe("EventDetailView & EventBookingPanel", () => {
     globalThis.fetch = originalFetch;
   });
 
-  it("displays dynamic total calculation, validates seat limits, books tickets, and shows generated ticket codes", async () => {
+  it("opens attendee details form when clicking Book Tickets, validates inputs, books tickets, and shows generated ticket codes", async () => {
     const user = userEvent.setup();
 
     vi.mocked(globalThis.fetch)
@@ -73,6 +73,9 @@ describe("EventDetailView & EventBookingPanel", () => {
                 userId: "user_1",
                 ticketCode: "TKT-2026-ABC00001",
                 status: "CONFIRMED",
+                attendeeName: "John Doe",
+                attendeeEmail: "john@example.com",
+                attendeeContactNo: "9876543210",
               },
               {
                 id: "tkt_2",
@@ -81,6 +84,9 @@ describe("EventDetailView & EventBookingPanel", () => {
                 userId: "user_1",
                 ticketCode: "TKT-2026-ABC00002",
                 status: "CONFIRMED",
+                attendeeName: "Jane Doe",
+                attendeeEmail: "jane@example.com",
+                attendeeContactNo: "9876543211",
               },
               {
                 id: "tkt_3",
@@ -89,6 +95,9 @@ describe("EventDetailView & EventBookingPanel", () => {
                 userId: "user_1",
                 ticketCode: "TKT-2026-ABC00003",
                 status: "CONFIRMED",
+                attendeeName: "Riya Patel",
+                attendeeEmail: "riya@example.com",
+                attendeeContactNo: "9876543212",
               },
             ],
             event: {
@@ -109,7 +118,7 @@ describe("EventDetailView & EventBookingPanel", () => {
     expect(screen.getByText(/5 \/ 100 spots available/i)).toBeInTheDocument();
     expect(screen.getByTestId("booking-total-amount")).toHaveTextContent("₹500");
 
-    // Exceed available spots -> client validation blocks API call
+    // Exceed available spots -> client validation blocks opening form or API call
     const quantityInput = screen.getByLabelText(/number of tickets/i);
     await user.clear(quantityInput);
     await user.type(quantityInput, "6");
@@ -118,6 +127,7 @@ describe("EventDetailView & EventBookingPanel", () => {
     expect(
       await screen.findByText(/exceed available seats/i),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
 
     // Select 3 tickets -> dynamic total updates to ₹1,500
@@ -127,16 +137,73 @@ describe("EventDetailView & EventBookingPanel", () => {
       "₹1,500",
     );
 
+    // Click Book Tickets -> opens Attendee Details modal with 3 attendee fieldsets
     await user.click(screen.getByRole("button", { name: /book tickets/i }));
+    const dialog = await screen.findByRole("dialog", {
+      name: /attendee details/i,
+    });
+    expect(
+      within(dialog).getByText(/enter details for 3 tickets/i),
+    ).toBeInTheDocument();
+
+    // Submitting blank attendees shows validation errors without calling /book
+    await user.click(
+      within(dialog).getByRole("button", { name: /confirm & book tickets/i }),
+    );
+    expect(
+      await within(dialog).findByRole("alert"),
+    ).toHaveTextContent(/attendee #1 full name is required/i);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+
+    // Fill details for all 3 attendees
+    const nameInputs = within(dialog).getAllByLabelText(/full name/i);
+    const emailInputs = within(dialog).getAllByLabelText(/email address/i);
+    const contactInputs = within(dialog).getAllByLabelText(/contact number/i);
+    expect(nameInputs).toHaveLength(3);
+
+    const expectedAttendees = [
+      {
+        name: "John Doe",
+        email: "john@example.com",
+        contactNo: "9876543210",
+      },
+      {
+        name: "Jane Doe",
+        email: "jane@example.com",
+        contactNo: "9876543211",
+      },
+      {
+        name: "Riya Patel",
+        email: "riya@example.com",
+        contactNo: "9876543212",
+      },
+    ];
+
+    for (let i = 0; i < 3; i += 1) {
+      await user.type(nameInputs[i], expectedAttendees[i].name);
+      await user.type(emailInputs[i], expectedAttendees[i].email);
+      await user.type(contactInputs[i], expectedAttendees[i].contactNo);
+    }
+
+    await user.click(
+      within(dialog).getByRole("button", { name: /confirm & book tickets/i }),
+    );
 
     await waitFor(() => {
       expect(globalThis.fetch).toHaveBeenCalledWith(
         `/api/events/${UPCOMING_EVENT.id}/book`,
         expect.objectContaining({
           method: "POST",
-          body: JSON.stringify({ tickets: 3 }),
+          body: JSON.stringify({
+            tickets: 3,
+            attendees: expectedAttendees,
+          }),
         }),
       );
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
     expect(await screen.findByTestId("booking-confirmation")).toBeInTheDocument();
@@ -144,6 +211,7 @@ describe("EventDetailView & EventBookingPanel", () => {
     expect(screen.getByText("TKT-2026-ABC00001")).toBeInTheDocument();
     expect(screen.getByText("TKT-2026-ABC00002")).toBeInTheDocument();
     expect(screen.getByText("TKT-2026-ABC00003")).toBeInTheDocument();
+    expect(screen.getByText("John Doe")).toBeInTheDocument();
     expect(screen.getByText(/2 \/ 100 spots available/i)).toBeInTheDocument();
   });
 
@@ -166,7 +234,7 @@ describe("EventDetailView & EventBookingPanel", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("displays error alert when booking API returns 409 conflict", async () => {
+  it("displays error alert inside attendee dialog when booking API returns 409 conflict", async () => {
     const user = userEvent.setup();
 
     vi.mocked(globalThis.fetch)
@@ -183,8 +251,62 @@ describe("EventDetailView & EventBookingPanel", () => {
 
     await user.click(screen.getByRole("button", { name: /book tickets/i }));
 
+    const dialog = await screen.findByRole("dialog", {
+      name: /attendee details/i,
+    });
+    await user.type(within(dialog).getByLabelText(/full name/i), "John Doe");
+    await user.type(
+      within(dialog).getByLabelText(/email address/i),
+      "john@example.com",
+    );
+    await user.type(
+      within(dialog).getByLabelText(/contact number/i),
+      "9876543210",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: /confirm & book tickets/i }),
+    );
+
     expect(
-      await screen.findByText(/insufficient available spots/i),
+      await within(dialog).findByText(/insufficient available spots/i),
     ).toBeInTheDocument();
+  });
+
+  it("prefills first attendee name and email from defaultAttendee while leaving remaining fields empty", async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      jsonResponse({ event: UPCOMING_EVENT }),
+    );
+
+    render(
+      <EventDetailView
+        eventId={UPCOMING_EVENT.id}
+        isAuthenticated
+        defaultAttendee={{ name: "Aarav Sharma", email: "aarav@planzo.in" }}
+      />,
+    );
+
+    await screen.findByRole("heading", { name: "India Cloud & AI Summit 2026" });
+
+    const quantityInput = screen.getByLabelText(/number of tickets/i);
+    await user.clear(quantityInput);
+    await user.type(quantityInput, "2");
+    await user.click(screen.getByRole("button", { name: /book tickets/i }));
+
+    const dialog = await screen.findByRole("dialog", {
+      name: /attendee details/i,
+    });
+    const nameInputs = within(dialog).getAllByLabelText(/full name/i);
+    const emailInputs = within(dialog).getAllByLabelText(/email address/i);
+    const contactInputs = within(dialog).getAllByLabelText(/contact number/i);
+
+    expect(nameInputs[0]).toHaveValue("Aarav Sharma");
+    expect(emailInputs[0]).toHaveValue("aarav@planzo.in");
+    expect(contactInputs[0]).toHaveValue("");
+
+    expect(nameInputs[1]).toHaveValue("");
+    expect(emailInputs[1]).toHaveValue("");
+    expect(contactInputs[1]).toHaveValue("");
   });
 });

@@ -15,6 +15,9 @@ export interface ITicket {
   userId: Types.ObjectId | string;
   ticketCode: string;
   status: TicketStatus;
+  attendeeName: string;
+  attendeeEmail: string;
+  attendeeContactNo: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -53,6 +56,25 @@ const ticketSchema = new Schema<ITicket>(
       default: "PENDING",
       required: true,
       index: true,
+    },
+    attendeeName: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 120,
+    },
+    attendeeEmail: {
+      type: String,
+      required: true,
+      trim: true,
+      lowercase: true,
+      maxlength: 255,
+    },
+    attendeeContactNo: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 20,
     },
   },
   {

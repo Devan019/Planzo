@@ -11,6 +11,7 @@ import type {
   SerializedTicket,
 } from "@/lib/events/serialize";
 import type {
+  BookAttendeeInput,
   EventSortField,
   PaginationMeta,
   SortDirection,
@@ -436,13 +437,14 @@ export async function deleteEventCategory(
 export async function bookEvent(
   eventId: string,
   tickets: number,
+  attendees: BookAttendeeInput[],
 ): Promise<BookEventResponse> {
   const response = await fetch(
     `/api/events/${encodeURIComponent(eventId)}/book`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tickets }),
+      body: JSON.stringify({ tickets, attendees }),
     },
   );
 

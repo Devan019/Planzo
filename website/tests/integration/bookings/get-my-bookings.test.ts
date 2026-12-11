@@ -93,6 +93,9 @@ interface StoredTicket {
   userId: { toString(): string };
   ticketCode: string;
   status: string;
+  attendeeName?: string;
+  attendeeEmail?: string;
+  attendeeContactNo?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -122,6 +125,9 @@ interface MyBookingsResponseBody {
       userId: string;
       ticketCode: string;
       status: string;
+      attendeeName?: string;
+      attendeeEmail?: string;
+      attendeeContactNo?: string;
     }>;
   }>;
   error?: string;
@@ -317,6 +323,9 @@ describe("GET /api/bookings/me", () => {
         userId: { toString: () => USER_ONE_ID },
         ticketCode: "TKT-2026-USR1A001",
         status: "PENDING",
+        attendeeName: "John Doe",
+        attendeeEmail: "john@example.com",
+        attendeeContactNo: "9876543210",
         createdAt: new Date("2026-12-11T04:00:00.000Z"),
         updatedAt: new Date("2026-12-11T04:00:00.000Z"),
       },
@@ -327,6 +336,9 @@ describe("GET /api/bookings/me", () => {
         userId: { toString: () => USER_ONE_ID },
         ticketCode: "TKT-2026-USR1A002",
         status: "PENDING",
+        attendeeName: "Jane Doe",
+        attendeeEmail: "jane@example.com",
+        attendeeContactNo: "9876543211",
         createdAt: new Date("2026-12-11T04:00:00.000Z"),
         updatedAt: new Date("2026-12-11T04:00:00.000Z"),
       },
@@ -512,6 +524,16 @@ describe("GET /api/bookings/me", () => {
       expect(ticket.userId).toBe(USER_ONE_ID);
       expect(typeof ticket.status).toBe("string");
     }
+    expect(twoTicketBooking?.tickets?.[0]).toMatchObject({
+      attendeeName: "John Doe",
+      attendeeEmail: "john@example.com",
+      attendeeContactNo: "9876543210",
+    });
+    expect(twoTicketBooking?.tickets?.[1]).toMatchObject({
+      attendeeName: "Jane Doe",
+      attendeeEmail: "jane@example.com",
+      attendeeContactNo: "9876543211",
+    });
   });
 
   it("6. Returns an empty bookings array when the authenticated user has no bookings", async () => {

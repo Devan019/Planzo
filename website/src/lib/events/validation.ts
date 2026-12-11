@@ -62,8 +62,15 @@ export interface UpdateEventInput {
   cancellationPolicy?: string;
 }
 
+export interface BookAttendeeInput {
+  name: string;
+  email: string;
+  contactNo: string;
+}
+
 export interface BookEventInput {
   tickets: number;
+  attendees: BookAttendeeInput[];
 }
 
 export interface AddSeatsInput {
@@ -84,9 +91,14 @@ const MAX_POSTAL_CODE_LENGTH = 20;
 const MAX_URL_LENGTH = 2000;
 const MAX_BANNER_IMAGE_LENGTH = 3_000_000;
 const MAX_POLICY_LENGTH = 10_000;
+const MAX_ATTENDEE_NAME_LENGTH = 120;
+const MAX_ATTENDEE_EMAIL_LENGTH = 255;
+const MAX_ATTENDEE_CONTACT_LENGTH = 20;
 const MAX_AMOUNT_DECIMAL_10_2 = 99_999_999.99;
 
 const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
+const ATTENDEE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const ATTENDEE_CONTACT_CHAR_REGEX = /^\+?[\d\s\-()]+$/;
 const DATA_IMAGE_REGEX =
   /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 
@@ -1313,19 +1325,11 @@ export function validateSearchEventsQuery(
 }
 
 /**
- * Validates ticket booking request payload while stripping any client-supplied userId or status.
+ * Validates ticket quantity alone (used for client quantity pre-checks).
  */
-export function validateBookEventInput(
-  input: unknown,
-): EventValidationResult<BookEventInput> {
-  if (!isRecord(input)) {
-    return {
-      success: false,
-      errors: { form: "Invalid booking payload." },
-    };
-  }
-
-  const rawTickets = input.tickets;
+export function validateBookTicketCount(
+  rawTickets: unknown,
+): EventValidationResult<{ tickets: number }> {
   if (rawTickets === undefined || rawTickets === null) {
     return {
       success: false,
@@ -1349,8 +1353,118 @@ export function validateBookEventInput(
 
   return {
     success: true,
+    data: { tickets: rawTickets },
+  };
+}
+
+/**
+ * Validates ticket booking request payload including per-ticket attendee details
+ * while stripping any client-supplied userId or status.
+ */
+export function validateBookEventInput(
+  input: unknown,
+): EventValidationResult<BookEventInput> {
+  if (!isRecord(input)) {
+    return {
+      success: false,
+      errors: { form: "Invalid booking payload." },
+    };
+  }
+
+  const countValidation = validateBookTicketCount(input.tickets);
+  if (!countValidation.success) {
+    return countValidation;
+  }
+
+  const tickets = countValidation.data.tickets;
+  const rawAttendees = input.attendees;
+
+  if (!Array.isArray(rawAttendees)) {
+    return {
+      success: false,
+      errors: { attendees: "Attendee details are required for each ticket." },
+    };
+  }
+
+  if (rawAttendees.length !== tickets) {
+    return {
+      success: false,
+      errors: {
+        attendees: `Attendee details must be provided for all ${tickets} ticket(s).`,
+      },
+    };
+  }
+
+  const errors: Record<string, string> = {};
+  const attendees: BookAttendeeInput[] = [];
+
+  for (let i = 0; i < rawAttendees.length; i += 1) {
+    const rawAttendee = rawAttendees[i];
+    if (!isRecord(rawAttendee)) {
+      errors[`attendees.${i}`] = `Attendee #${i + 1} details must be an object.`;
+      continue;
+    }
+
+    const name =
+      typeof rawAttendee.name === "string" ? rawAttendee.name.trim() : "";
+    if (!name) {
+      errors[`attendees.${i}.name`] =
+        `Attendee #${i + 1} full name is required.`;
+    } else if (name.length > MAX_ATTENDEE_NAME_LENGTH) {
+      errors[`attendees.${i}.name`] =
+        `Attendee #${i + 1} full name must be at most ${MAX_ATTENDEE_NAME_LENGTH} characters.`;
+    }
+
+    const email =
+      typeof rawAttendee.email === "string"
+        ? rawAttendee.email.trim().toLowerCase()
+        : "";
+    if (!email) {
+      errors[`attendees.${i}.email`] =
+        `Attendee #${i + 1} email address is required.`;
+    } else if (
+      email.length > MAX_ATTENDEE_EMAIL_LENGTH ||
+      !ATTENDEE_EMAIL_REGEX.test(email)
+    ) {
+      errors[`attendees.${i}.email`] =
+        `Attendee #${i + 1} email address is invalid.`;
+    }
+
+    const contactNo =
+      typeof rawAttendee.contactNo === "string"
+        ? rawAttendee.contactNo.trim()
+        : "";
+    const contactDigits = contactNo.replace(/\D/g, "");
+    if (!contactNo) {
+      errors[`attendees.${i}.contactNo`] =
+        `Attendee #${i + 1} contact number is required.`;
+    } else if (
+      contactNo.length > MAX_ATTENDEE_CONTACT_LENGTH ||
+      !ATTENDEE_CONTACT_CHAR_REGEX.test(contactNo) ||
+      contactDigits.length < 10 ||
+      contactDigits.length > 15
+    ) {
+      errors[`attendees.${i}.contactNo`] =
+        `Attendee #${i + 1} contact number must contain 10 to 15 digits.`;
+    }
+
+    attendees.push({ name, email, contactNo });
+  }
+
+  if (Object.keys(errors).length > 0) {
+    errors.attendees =
+      Object.values(errors)[0] ?? "Invalid attendee details provided.";
+    return {
+      success: false,
+      errors,
+    };
+  }
+
+  return {
+    success: true,
     data: {
-      tickets: rawTickets,
+      tickets,
+      attendees,
     },
   };
 }
