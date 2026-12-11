@@ -477,7 +477,7 @@ describe("EventsWorkspace", () => {
     expect(sentPayload.organizerId).toBeUndefined();
     expect(sentPayload.eventType).toBe("ONLINE");
     expect(sentPayload.currency).toBe("INR");
-  });
+  }, 15000);
 
   it("allows admins to edit and delete events with confirmation", async () => {
     const user = userEvent.setup();

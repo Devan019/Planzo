@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateEventCode } from "@/lib/events/code";
+import { generateEventCode, generateTicketCode } from "@/lib/events/code";
 
 describe("generateEventCode", () => {
   it("generates an uppercase code matching EVT-YYYY-XXXXXX", () => {
@@ -20,5 +20,19 @@ describe("generateEventCode", () => {
   it("generates distinct codes across successive calls", () => {
     const codes = new Set(Array.from({ length: 20 }, () => generateEventCode()));
     expect(codes.size).toBeGreaterThan(15);
+  });
+});
+
+describe("generateTicketCode", () => {
+  it("generates an uppercase code matching TKT-YYYY-XXXXXXXX and unique across batch", () => {
+    const codes = new Set(
+      Array.from({ length: 25 }, () =>
+        generateTicketCode("2026-12-25T09:00:00.000Z"),
+      ),
+    );
+    expect(codes.size).toBe(25);
+    for (const code of codes) {
+      expect(code).toMatch(/^TKT-2026-[A-Z0-9]{8}$/);
+    }
   });
 });

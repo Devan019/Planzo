@@ -203,3 +203,105 @@ export function serializeEvent(event: SerializableEvent): SerializedEvent {
     ...(event.updatedAt ? { updatedAt: toIsoString(event.updatedAt) } : {}),
   };
 }
+
+export interface SerializableBooking {
+  _id?: { toString(): string };
+  id?: string;
+  userId: { toString(): string } | string;
+  eventId: { toString(): string } | string;
+  totalTickets: number;
+  totalAmount: number;
+  currency?: string;
+  status: string;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
+}
+
+export interface SerializedBooking {
+  id: string;
+  userId: string;
+  eventId: string;
+  totalTickets: number;
+  totalAmount: number;
+  currency: string;
+  status: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SerializableTicket {
+  _id?: { toString(): string };
+  id?: string;
+  bookingId: { toString(): string } | string;
+  eventId: { toString(): string } | string;
+  userId: { toString(): string } | string;
+  ticketCode: string;
+  status: string;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
+}
+
+export interface SerializedTicket {
+  id: string;
+  bookingId: string;
+  eventId: string;
+  userId: string;
+  ticketCode: string;
+  status: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/**
+ * Serializes a Mongoose Booking document or lean object into a clean API response shape.
+ */
+export function serializeBooking(
+  booking: SerializableBooking,
+): SerializedBooking {
+  const id = booking._id ? booking._id.toString() : (booking.id ?? "");
+
+  return {
+    id,
+    userId:
+      typeof booking.userId === "string"
+        ? booking.userId
+        : booking.userId.toString(),
+    eventId:
+      typeof booking.eventId === "string"
+        ? booking.eventId
+        : booking.eventId.toString(),
+    totalTickets: booking.totalTickets,
+    totalAmount: booking.totalAmount,
+    currency: booking.currency ?? DEFAULT_CURRENCY,
+    status: booking.status,
+    ...(booking.createdAt ? { createdAt: toIsoString(booking.createdAt) } : {}),
+    ...(booking.updatedAt ? { updatedAt: toIsoString(booking.updatedAt) } : {}),
+  };
+}
+
+/**
+ * Serializes a Mongoose Ticket document or lean object into a clean API response shape.
+ */
+export function serializeTicket(ticket: SerializableTicket): SerializedTicket {
+  const id = ticket._id ? ticket._id.toString() : (ticket.id ?? "");
+
+  return {
+    id,
+    bookingId:
+      typeof ticket.bookingId === "string"
+        ? ticket.bookingId
+        : ticket.bookingId.toString(),
+    eventId:
+      typeof ticket.eventId === "string"
+        ? ticket.eventId
+        : ticket.eventId.toString(),
+    userId:
+      typeof ticket.userId === "string"
+        ? ticket.userId
+        : ticket.userId.toString(),
+    ticketCode: ticket.ticketCode,
+    status: ticket.status,
+    ...(ticket.createdAt ? { createdAt: toIsoString(ticket.createdAt) } : {}),
+    ...(ticket.updatedAt ? { updatedAt: toIsoString(ticket.updatedAt) } : {}),
+  };
+}

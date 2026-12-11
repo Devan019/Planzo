@@ -29,3 +29,20 @@ export function generateEventCode(referenceDate?: Date | string): string {
 
   return `EVT-${year}-${generateRandomSuffix()}`;
 }
+
+/**
+ * Generates an uppercase unique ticket code in TKT-YYYY-XXXXXXXX format (e.g. TKT-2026-A8K92F3B).
+ */
+export function generateTicketCode(referenceDate?: Date | string): string {
+  let year = new Date().getFullYear();
+
+  if (referenceDate !== undefined) {
+    const parsed =
+      referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+    if (!Number.isNaN(parsed.getTime())) {
+      year = parsed.getFullYear();
+    }
+  }
+
+  return `TKT-${year}-${generateRandomSuffix(8)}`;
+}

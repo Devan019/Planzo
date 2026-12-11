@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildPaginationMeta,
   escapeRegExp,
+  validateBookEventInput,
   validateCreateEventInput,
   validateListEventsQuery,
   validateOrganizeEventsQuery,
@@ -413,6 +414,36 @@ describe("validateOrganizeEventsQuery", () => {
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.errors.status).toBeDefined();
+    }
+  });
+});
+
+describe("validateBookEventInput", () => {
+  it("accepts positive integer tickets and strips unexpected fields", () => {
+    const result = validateBookEventInput({
+      tickets: 3,
+      userId: "spoofed_user",
+      totalAmount: 0,
+      status: "CONFIRMED",
+    });
+
+    expect(result).toEqual({
+      success: true,
+      data: { tickets: 3 },
+    });
+  });
+
+  it("rejects missing, zero, negative, decimal, or non-numeric tickets", () => {
+    for (const payload of [
+      null,
+      {},
+      { tickets: 0 },
+      { tickets: -1 },
+      { tickets: 2.5 },
+      { tickets: "2" },
+      { tickets: NaN },
+    ]) {
+      expect(validateBookEventInput(payload).success).toBe(false);
     }
   });
 });

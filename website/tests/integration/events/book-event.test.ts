@@ -158,60 +158,30 @@ describe("POST /api/events/:id/book", () => {
   let ticketsStore: Map<string, StoredTicket>;
   let idCounter: number;
 
-  function cloneEvent(ev: StoredEvent): StoredEvent {
-    const cloned: StoredEvent = {
-      ...ev,
-      _id: { toString: () => ev._id.toString() },
-      organizerId: { toString: () => ev.organizerId.toString() },
-      categoryId: { toString: () => ev.categoryId.toString() },
-      startDate: new Date(ev.startDate.getTime()),
-      endDate: new Date(ev.endDate.getTime()),
-      registrationStartDate: new Date(ev.registrationStartDate.getTime()),
-      registrationEndDate: new Date(ev.registrationEndDate.getTime()),
-      save: async () => {
-        eventsStore.set(cloned._id.toString(), cloned);
-        return cloned;
-      },
-    };
-    return cloned;
-  }
-
   function createSessionMock() {
-    let snapshot: {
-      events: Map<string, StoredEvent>;
-      bookings: Map<string, StoredBooking>;
-      tickets: Map<string, StoredTicket>;
-    } | null = null;
+    const undoActions: Array<() => void> = [];
     let active = false;
 
     const session = {
+      __recordUndo: (fn: () => void) => {
+        if (active) {
+          undoActions.push(fn);
+        }
+      },
       inTransaction: () => active,
       startTransaction: () => {
         active = true;
-        snapshot = {
-          events: new Map(
-            Array.from(eventsStore.entries()).map(([k, v]) => [k, cloneEvent(v)]),
-          ),
-          bookings: new Map(
-            Array.from(bookingsStore.entries()).map(([k, v]) => [k, { ...v }]),
-          ),
-          tickets: new Map(
-            Array.from(ticketsStore.entries()).map(([k, v]) => [k, { ...v }]),
-          ),
-        };
       },
       commitTransaction: async () => {
+        undoActions.length = 0;
         active = false;
-        snapshot = null;
       },
       abortTransaction: async () => {
-        if (snapshot) {
-          eventsStore = snapshot.events;
-          bookingsStore = snapshot.bookings;
-          ticketsStore = snapshot.tickets;
+        while (undoActions.length > 0) {
+          const undo = undoActions.pop();
+          undo?.();
         }
         active = false;
-        snapshot = null;
       },
       endSession: async () => {
         active = false;
@@ -299,6 +269,7 @@ describe("POST /api/events/:id/book", () => {
       async (
         filter: Record<string, unknown>,
         update: Record<string, unknown>,
+        options?: { session?: { __recordUndo?: (fn: () => void) => void } },
       ) => {
         const targetId =
           typeof filter._id === "string"
@@ -325,6 +296,8 @@ describe("POST /api/events/:id/book", () => {
           return null;
         }
 
+        const previousAvailableSpots = existing.availableSpots;
+
         const inc = (update.$inc ?? {}) as Record<string, number>;
         if (typeof inc.availableSpots === "number") {
           const nextSpots = existing.availableSpots + inc.availableSpots;
@@ -337,43 +310,71 @@ describe("POST /api/events/:id/book", () => {
           existing.availableSpots = set.availableSpots;
         }
 
+        options?.session?.__recordUndo?.(() => {
+          existing.availableSpots = previousAvailableSpots;
+        });
+
         return existing;
       },
     );
 
-    mockBookingCreate.mockImplementation(async (docsOrDoc: unknown) => {
+    mockBookingCreate.mockImplementation(
+      async (
+        docsOrDoc: unknown,
+        options?: { session?: { __recordUndo?: (fn: () => void) => void } },
+      ) => {
+        const isArray = Array.isArray(docsOrDoc);
+        const list = isArray
+          ? (docsOrDoc as Array<Record<string, unknown>>)
+          : [docsOrDoc as Record<string, unknown>];
+
+        const createdIds: string[] = [];
+        const created = list.map((raw) => {
+          const id = makeObjectIdHex(idCounter++);
+          createdIds.push(id);
+          const doc: StoredBooking = {
+            ...(raw as Omit<StoredBooking, "_id">),
+            _id: { toString: () => id },
+          };
+          bookingsStore.set(id, doc);
+          return doc;
+        });
+
+        options?.session?.__recordUndo?.(() => {
+          for (const createdId of createdIds) {
+            bookingsStore.delete(createdId);
+          }
+        });
+
+        return isArray ? created : created[0];
+      },
+    );
+
+    const insertTickets = async (
+      docsOrDoc: unknown,
+      options?: { session?: { __recordUndo?: (fn: () => void) => void } },
+    ) => {
       const isArray = Array.isArray(docsOrDoc);
       const list = isArray
         ? (docsOrDoc as Array<Record<string, unknown>>)
         : [docsOrDoc as Record<string, unknown>];
 
+      const createdIds: string[] = [];
       const created = list.map((raw) => {
         const id = makeObjectIdHex(idCounter++);
-        const doc: StoredBooking = {
-          ...(raw as Omit<StoredBooking, "_id">),
-          _id: { toString: () => id },
-        };
-        bookingsStore.set(id, doc);
-        return doc;
-      });
-
-      return isArray ? created : created[0];
-    });
-
-    const insertTickets = async (docsOrDoc: unknown) => {
-      const isArray = Array.isArray(docsOrDoc);
-      const list = isArray
-        ? (docsOrDoc as Array<Record<string, unknown>>)
-        : [docsOrDoc as Record<string, unknown>];
-
-      const created = list.map((raw) => {
-        const id = makeObjectIdHex(idCounter++);
+        createdIds.push(id);
         const doc: StoredTicket = {
           ...(raw as Omit<StoredTicket, "_id">),
           _id: { toString: () => id },
         };
         ticketsStore.set(id, doc);
         return doc;
+      });
+
+      options?.session?.__recordUndo?.(() => {
+        for (const createdId of createdIds) {
+          ticketsStore.delete(createdId);
+        }
       });
 
       return isArray ? created : created[0];
@@ -605,5 +606,48 @@ describe("POST /api/events/:id/book", () => {
     expect(eventsStore.get(EVENT_ID)?.availableSpots).toBe(1);
     expect(bookingsStore.size).toBe(1);
     expect(ticketsStore.size).toBe(2);
+  });
+
+  it("12. Preserves ticket price at booking time in totalAmount, defaults status to PENDING, ignores client userId, and rejects past/unpublished events", async () => {
+    const response = await POST(
+      createBookRequest(EVENT_ID, {
+        tickets: 3,
+        userId: "spoofed_user_999",
+        totalAmount: 0,
+        status: "CONFIRMED",
+      }),
+      createContext(EVENT_ID),
+    );
+    const payload = (await response.json()) as BookResponseBody;
+
+    expect(response.status).toBe(201);
+    expect(payload.booking).toMatchObject({
+      userId: USER_ID,
+      eventId: EVENT_ID,
+      totalTickets: 3,
+      totalAmount: 1500,
+      status: "PENDING",
+    });
+    expect(payload.tickets?.every((t) => (t as { status?: string }).status === "PENDING")).toBe(true);
+
+    // Past event must be rejected with 400
+    const target = eventsStore.get(EVENT_ID)!;
+    target.startDate = new Date(Date.now() - 2 * 86_400_000);
+    target.endDate = new Date(Date.now() - 86_400_000);
+    const pastRes = await POST(
+      createBookRequest(EVENT_ID, { tickets: 1 }),
+      createContext(EVENT_ID),
+    );
+    expect(pastRes.status).toBe(400);
+
+    // Non-published event must be rejected with 400
+    target.startDate = new Date(Date.now() + 7 * 86_400_000);
+    target.endDate = new Date(Date.now() + 8 * 86_400_000);
+    target.status = "DRAFT";
+    const draftRes = await POST(
+      createBookRequest(EVENT_ID, { tickets: 1 }),
+      createContext(EVENT_ID),
+    );
+    expect(draftRes.status).toBe(400);
   });
 });

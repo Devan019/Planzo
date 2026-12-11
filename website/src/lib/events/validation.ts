@@ -62,6 +62,10 @@ export interface UpdateEventInput {
   cancellationPolicy?: string;
 }
 
+export interface BookEventInput {
+  tickets: number;
+}
+
 export type EventValidationResult<T> =
   | { success: true; data: T }
   | { success: false; errors: Record<string, string> };
@@ -1300,6 +1304,49 @@ export function validateSearchEventsQuery(
         : {}),
       sortBy,
       sortOrder,
+    },
+  };
+}
+
+/**
+ * Validates ticket booking request payload while stripping any client-supplied userId or status.
+ */
+export function validateBookEventInput(
+  input: unknown,
+): EventValidationResult<BookEventInput> {
+  if (!isRecord(input)) {
+    return {
+      success: false,
+      errors: { form: "Invalid booking payload." },
+    };
+  }
+
+  const rawTickets = input.tickets;
+  if (rawTickets === undefined || rawTickets === null) {
+    return {
+      success: false,
+      errors: { tickets: "Ticket count is required." },
+    };
+  }
+
+  if (typeof rawTickets !== "number" || !Number.isFinite(rawTickets)) {
+    return {
+      success: false,
+      errors: { tickets: "Ticket count must be a valid number." },
+    };
+  }
+
+  if (!Number.isInteger(rawTickets) || rawTickets < 1) {
+    return {
+      success: false,
+      errors: { tickets: "Ticket count must be a whole number of at least 1." },
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      tickets: rawTickets,
     },
   };
 }

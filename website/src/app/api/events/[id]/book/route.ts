@@ -1,0 +1,226 @@
+import mongoose, { isValidObjectId } from "mongoose";
+import { NextResponse } from "next/server";
+import { requireAuth, UnauthorizedError } from "@/lib/auth/session";
+import { connectToDatabase } from "@/lib/db/mongoose";
+import { generateTicketCode } from "@/lib/events/code";
+import { DEFAULT_CURRENCY } from "@/lib/events/constants";
+import {
+  extractMongooseValidationErrors,
+  isDuplicateKeyError,
+} from "@/lib/events/errors";
+import {
+  type SerializableBooking,
+  type SerializableTicket,
+  serializeBooking,
+  serializeTicket,
+} from "@/lib/events/serialize";
+import { validateBookEventInput } from "@/lib/events/validation";
+import { Booking } from "@/models/booking";
+import { Event } from "@/models/event";
+import { Ticket } from "@/models/ticket";
+
+interface RouteContext {
+  params: Promise<{ id: string }>;
+}
+
+/**
+ * POST /api/events/:id/book
+ * Authenticated endpoint to book event tickets atomically within a database transaction.
+ */
+export async function POST(
+  request: Request,
+  context: RouteContext,
+): Promise<NextResponse> {
+  let userId: string;
+  try {
+    const user = await requireAuth();
+    userId = user.id;
+  } catch (error: unknown) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+
+    return NextResponse.json(
+      { error: "Unable to verify authentication at this time." },
+      { status: 500 },
+    );
+  }
+
+  const { id: rawId } = await context.params;
+  const id = typeof rawId === "string" ? rawId.trim() : "";
+
+  if (!id || !isValidObjectId(id)) {
+    return NextResponse.json(
+      {
+        error: "Validation failed.",
+        errors: { id: "Invalid event ID format." },
+      },
+      { status: 400 },
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid JSON request body." },
+      { status: 400 },
+    );
+  }
+
+  const validation = validateBookEventInput(rawBody);
+  if (!validation.success) {
+    return NextResponse.json(
+      { error: "Validation failed.", errors: validation.errors },
+      { status: 400 },
+    );
+  }
+
+  const { tickets } = validation.data;
+
+  let session: mongoose.ClientSession | null = null;
+  try {
+    await connectToDatabase();
+
+    const existingEvent = await Event.findById(id);
+    if (!existingEvent) {
+      return NextResponse.json({ error: "Event not found." }, { status: 404 });
+    }
+
+    if (existingEvent.status !== "PUBLISHED") {
+      return NextResponse.json(
+        { error: "Event is not open for booking." },
+        { status: 400 },
+      );
+    }
+
+    const nowMs = Date.now();
+    const startMs = new Date(existingEvent.startDate).getTime();
+    const endMs = new Date(existingEvent.endDate).getTime();
+    if (startMs <= nowMs || endMs <= nowMs) {
+      return NextResponse.json(
+        {
+          error:
+            "Cannot book tickets for an event whose date and time have already passed.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (existingEvent.availableSpots < tickets) {
+      return NextResponse.json(
+        {
+          error: "Insufficient available spots for this event.",
+          errors: {
+            tickets: `Only ${existingEvent.availableSpots} spot(s) remaining.`,
+          },
+        },
+        { status: 409 },
+      );
+    }
+
+    session = await mongoose.startSession();
+    session.startTransaction();
+
+    const updatedEvent = await Event.findOneAndUpdate(
+      {
+        _id: id,
+        status: "PUBLISHED",
+        availableSpots: { $gte: tickets },
+      },
+      { $inc: { availableSpots: -tickets } },
+      { new: true, session },
+    );
+
+    if (!updatedEvent) {
+      await session.abortTransaction();
+      return NextResponse.json(
+        {
+          error: "Insufficient available spots for this event.",
+          errors: { tickets: "Requested tickets exceed available seats." },
+        },
+        { status: 409 },
+      );
+    }
+
+    const totalAmount =
+      Math.round(Number(existingEvent.amount) * tickets * 100) / 100;
+
+    const [createdBooking] = await Booking.create(
+      [
+        {
+          userId,
+          eventId: id,
+          totalTickets: tickets,
+          totalAmount,
+          currency: DEFAULT_CURRENCY,
+          status: "PENDING",
+        },
+      ],
+      { session },
+    );
+
+    const uniqueCodes = new Set<string>();
+    while (uniqueCodes.size < tickets) {
+      uniqueCodes.add(generateTicketCode(existingEvent.startDate));
+    }
+
+    const ticketDocs = Array.from(uniqueCodes).map((ticketCode) => ({
+      bookingId: createdBooking._id,
+      eventId: id,
+      userId,
+      ticketCode,
+      status: "PENDING" as const,
+    }));
+
+    const createdTickets = await Ticket.insertMany(ticketDocs, { session });
+
+    await session.commitTransaction();
+
+    return NextResponse.json(
+      {
+        booking: serializeBooking(
+          createdBooking as unknown as SerializableBooking,
+        ),
+        tickets: (createdTickets as unknown as SerializableTicket[]).map(
+          serializeTicket,
+        ),
+        event: {
+          id: updatedEvent._id.toString(),
+          availableSpots: updatedEvent.availableSpots,
+          totalSpots: updatedEvent.totalSpots,
+        },
+      },
+      { status: 201 },
+    );
+  } catch (error: unknown) {
+    if (session) {
+      await session.abortTransaction().catch(() => {});
+    }
+
+    if (isDuplicateKeyError(error)) {
+      return NextResponse.json(
+        { error: "Unable to generate unique ticket codes. Please retry." },
+        { status: 409 },
+      );
+    }
+
+    const validationErrors = extractMongooseValidationErrors(error);
+    if (validationErrors) {
+      return NextResponse.json(
+        { error: "Validation failed.", errors: validationErrors },
+        { status: 400 },
+      );
+    }
+
+    return NextResponse.json(
+      { error: "Unable to complete booking at this time." },
+      { status: 500 },
+    );
+  } finally {
+    if (session) {
+      await session.endSession().catch(() => {});
+    }
+  }
+}

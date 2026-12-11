@@ -1,48 +1,6 @@
 import { redirect } from "next/navigation";
 import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { getCurrentUser } from "@/lib/auth/session";
-
-const KANBAN_COLUMNS = [
-  {
-    title: "Planning",
-    count: 2,
-    cards: [
-      {
-        title: "Design Review Meetup",
-        category: "Community",
-        meta: "Drafting schedule & venue notes",
-      },
-      {
-        title: "Q1 Product Summit",
-        category: "Keynote",
-        meta: "Confirming speaker lineup",
-      },
-    ],
-  },
-  {
-    title: "In Progress",
-    count: 1,
-    cards: [
-      {
-        title: "Engineering Workshop",
-        category: "Workshop",
-        meta: "Preparing registration & seating",
-      },
-    ],
-  },
-  {
-    title: "Ready",
-    count: 1,
-    cards: [
-      {
-        title: "Foundation Workspace",
-        category: "System",
-        meta: "Auth.js JWT session & health checks active",
-      },
-    ],
-  },
-] as const;
 
 export async function DashboardContent() {
   const user = await getCurrentUser();
