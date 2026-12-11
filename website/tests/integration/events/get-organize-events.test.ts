@@ -4,6 +4,7 @@ const {
   mockAuth,
   mockConnectToDatabase,
   mockFind,
+  mockPopulate,
   mockSort,
   mockSkip,
   mockLimit,
@@ -13,6 +14,7 @@ const {
   mockAuth: vi.fn(),
   mockConnectToDatabase: vi.fn(),
   mockFind: vi.fn(),
+  mockPopulate: vi.fn(),
   mockSort: vi.fn(),
   mockSkip: vi.fn(),
   mockLimit: vi.fn(),
@@ -35,15 +37,21 @@ vi.mock("@/models/event", () => ({
   },
 }));
 
+vi.mock("@/models/event-category", () => ({
+  EventCategory: {},
+}));
+
 import { GET } from "@/app/api/events/organize/route";
 
 interface OrganizeEventsResponse {
   events?: Array<{
     id: string;
     organizerId: string;
+    categoryId: string;
     title: string;
     eventCode: string;
     status: string;
+    visibility: string;
   }>;
   pagination?: {
     page: number;
@@ -62,6 +70,7 @@ describe("GET /api/events/organize", () => {
     mockAuth.mockReset();
     mockConnectToDatabase.mockReset();
     mockFind.mockReset();
+    mockPopulate.mockReset();
     mockSort.mockReset();
     mockSkip.mockReset();
     mockLimit.mockReset();
@@ -82,7 +91,8 @@ describe("GET /api/events/organize", () => {
     mockLimit.mockReturnValue({ lean: mockLean });
     mockSkip.mockReturnValue({ limit: mockLimit });
     mockSort.mockReturnValue({ skip: mockSkip });
-    mockFind.mockReturnValue({ sort: mockSort });
+    mockPopulate.mockReturnValue({ sort: mockSort });
+    mockFind.mockReturnValue({ populate: mockPopulate });
     mockCountDocuments.mockResolvedValue(0);
   });
 
@@ -118,20 +128,30 @@ describe("GET /api/events/organize", () => {
     }
   });
 
-  it("retrieves all events owned by the authenticated organizer across statuses", async () => {
+  it("retrieves all events owned by the authenticated organizer across statuses and visibilities", async () => {
     mockLean.mockResolvedValue([
       {
         _id: { toString: () => "evt_org_1" },
         organizerId: { toString: () => "admin_001" },
+        categoryId: {
+          _id: { toString: () => "cat_1" },
+          name: "Technology",
+          isActive: true,
+        },
         title: "Organizer Draft Event",
         description: "Draft description.",
+        eventType: "ONLINE",
         totalSpots: 100,
         availableSpots: 100,
         amount: 50,
+        currency: "INR",
         eventCode: "EVT-2026-ORG001",
         status: "DRAFT",
+        visibility: "PRIVATE",
         startDate: new Date("2026-12-28T09:00:00.000Z"),
         endDate: new Date("2026-12-28T17:00:00.000Z"),
+        registrationStartDate: new Date("2026-12-12T00:00:00.000Z"),
+        registrationEndDate: new Date("2026-12-27T23:59:59.000Z"),
       },
     ]);
     mockCountDocuments.mockResolvedValue(1);
@@ -148,7 +168,9 @@ describe("GET /api/events/organize", () => {
     expect(payload.events?.[0]).toMatchObject({
       id: "evt_org_1",
       organizerId: "admin_001",
+      categoryId: "cat_1",
       status: "DRAFT",
+      visibility: "PRIVATE",
     });
   });
 

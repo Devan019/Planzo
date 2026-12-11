@@ -1,16 +1,66 @@
+import { DEFAULT_CURRENCY } from "@/lib/events/constants";
+
+export interface SerializableEventCategory {
+  _id?: { toString(): string };
+  id?: string;
+  name: string;
+  description?: string;
+  isActive: boolean;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
+}
+
+export interface SerializedEventCategory {
+  id: string;
+  name: string;
+  description?: string;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface EventCategorySummary {
+  id: string;
+  name: string;
+  isActive: boolean;
+}
+
+interface PopulatedCategoryLike {
+  _id?: { toString(): string };
+  id?: string;
+  name?: string;
+  isActive?: boolean;
+}
+
 export interface SerializableEvent {
   _id?: { toString(): string };
   id?: string;
   organizerId: { toString(): string } | string;
+  categoryId: { toString(): string } | PopulatedCategoryLike | string;
   title: string;
   description: string;
+  eventCode: string;
+  eventType: string;
+  status: string;
+  visibility: string;
   totalSpots: number;
   availableSpots: number;
   amount: number;
-  eventCode: string;
-  status: string;
+  currency?: string;
   startDate: Date | string;
   endDate: Date | string;
+  registrationStartDate: Date | string;
+  registrationEndDate: Date | string;
+  venueName?: string;
+  venueAddress?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  postalCode?: string;
+  onlineMeetingUrl?: string;
+  bannerImage?: string;
+  termsAndConditions?: string;
+  cancellationPolicy?: string;
   createdAt?: Date | string;
   updatedAt?: Date | string;
 }
@@ -18,15 +68,32 @@ export interface SerializableEvent {
 export interface SerializedEvent {
   id: string;
   organizerId: string;
+  categoryId: string;
+  category?: EventCategorySummary;
   title: string;
   description: string;
+  eventCode: string;
+  eventType: string;
+  status: string;
+  visibility: string;
   totalSpots: number;
   availableSpots: number;
   amount: number;
-  eventCode: string;
-  status: string;
+  currency: string;
   startDate: string;
   endDate: string;
+  registrationStartDate: string;
+  registrationEndDate: string;
+  venueName?: string;
+  venueAddress?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  postalCode?: string;
+  onlineMeetingUrl?: string;
+  bannerImage?: string;
+  termsAndConditions?: string;
+  cancellationPolicy?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -35,11 +102,64 @@ function toIsoString(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : value;
 }
 
+function isPopulatedCategory(
+  value: SerializableEvent["categoryId"],
+): value is PopulatedCategoryLike {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "name" in value &&
+    typeof value.name === "string"
+  );
+}
+
+/**
+ * Serializes a Mongoose EventCategory document or lean object into a clean API response shape.
+ */
+export function serializeEventCategory(
+  category: SerializableEventCategory,
+): SerializedEventCategory {
+  const id = category._id ? category._id.toString() : (category.id ?? "");
+
+  return {
+    id,
+    name: category.name,
+    ...(category.description !== undefined && category.description !== ""
+      ? { description: category.description }
+      : {}),
+    isActive: Boolean(category.isActive),
+    ...(category.createdAt
+      ? { createdAt: toIsoString(category.createdAt) }
+      : {}),
+    ...(category.updatedAt
+      ? { updatedAt: toIsoString(category.updatedAt) }
+      : {}),
+  };
+}
+
 /**
  * Serializes a Mongoose Event document or lean object into a clean API response shape.
  */
 export function serializeEvent(event: SerializableEvent): SerializedEvent {
   const id = event._id ? event._id.toString() : (event.id ?? "");
+
+  let categoryId = "";
+  let categorySummary: EventCategorySummary | undefined;
+
+  if (typeof event.categoryId === "string") {
+    categoryId = event.categoryId;
+  } else if (isPopulatedCategory(event.categoryId)) {
+    categoryId = event.categoryId._id
+      ? event.categoryId._id.toString()
+      : (event.categoryId.id ?? "");
+    categorySummary = {
+      id: categoryId,
+      name: event.categoryId.name ?? "",
+      isActive: event.categoryId.isActive ?? true,
+    };
+  } else if (event.categoryId) {
+    categoryId = event.categoryId.toString();
+  }
 
   return {
     id,
@@ -47,15 +167,38 @@ export function serializeEvent(event: SerializableEvent): SerializedEvent {
       typeof event.organizerId === "string"
         ? event.organizerId
         : event.organizerId.toString(),
+    categoryId,
+    ...(categorySummary ? { category: categorySummary } : {}),
     title: event.title,
     description: event.description,
+    eventCode: event.eventCode,
+    eventType: event.eventType,
+    status: event.status,
+    visibility: event.visibility,
     totalSpots: event.totalSpots,
     availableSpots: event.availableSpots,
     amount: event.amount,
-    eventCode: event.eventCode,
-    status: event.status,
+    currency: event.currency ?? DEFAULT_CURRENCY,
     startDate: toIsoString(event.startDate),
     endDate: toIsoString(event.endDate),
+    registrationStartDate: toIsoString(event.registrationStartDate),
+    registrationEndDate: toIsoString(event.registrationEndDate),
+    ...(event.venueName ? { venueName: event.venueName } : {}),
+    ...(event.venueAddress ? { venueAddress: event.venueAddress } : {}),
+    ...(event.city ? { city: event.city } : {}),
+    ...(event.state ? { state: event.state } : {}),
+    ...(event.country ? { country: event.country } : {}),
+    ...(event.postalCode ? { postalCode: event.postalCode } : {}),
+    ...(event.onlineMeetingUrl
+      ? { onlineMeetingUrl: event.onlineMeetingUrl }
+      : {}),
+    ...(event.bannerImage ? { bannerImage: event.bannerImage } : {}),
+    ...(event.termsAndConditions
+      ? { termsAndConditions: event.termsAndConditions }
+      : {}),
+    ...(event.cancellationPolicy
+      ? { cancellationPolicy: event.cancellationPolicy }
+      : {}),
     ...(event.createdAt ? { createdAt: toIsoString(event.createdAt) } : {}),
     ...(event.updatedAt ? { updatedAt: toIsoString(event.updatedAt) } : {}),
   };

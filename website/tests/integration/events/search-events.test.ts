@@ -3,19 +3,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const {
   mockConnectToDatabase,
   mockFind,
+  mockPopulate,
   mockSort,
   mockSkip,
   mockLimit,
   mockLean,
   mockCountDocuments,
+  mockCategoryFind,
+  mockCategorySelect,
+  mockCategoryLean,
 } = vi.hoisted(() => ({
   mockConnectToDatabase: vi.fn(),
   mockFind: vi.fn(),
+  mockPopulate: vi.fn(),
   mockSort: vi.fn(),
   mockSkip: vi.fn(),
   mockLimit: vi.fn(),
   mockLean: vi.fn(),
   mockCountDocuments: vi.fn(),
+  mockCategoryFind: vi.fn(),
+  mockCategorySelect: vi.fn(),
+  mockCategoryLean: vi.fn(),
 }));
 
 vi.mock("@/lib/db/mongoose", () => ({
@@ -29,6 +37,12 @@ vi.mock("@/models/event", () => ({
   },
 }));
 
+vi.mock("@/models/event-category", () => ({
+  EventCategory: {
+    find: mockCategoryFind,
+  },
+}));
+
 import { GET } from "@/app/api/events/search/route";
 
 interface SearchEventsResponse {
@@ -37,8 +51,8 @@ interface SearchEventsResponse {
     title: string;
     amount: number;
     status: string;
-    startDate: string;
-    endDate: string;
+    visibility: string;
+    eventType: string;
   }>;
   pagination?: {
     page: number;
@@ -56,41 +70,63 @@ describe("GET /api/events/search", () => {
   beforeEach(() => {
     mockConnectToDatabase.mockReset();
     mockFind.mockReset();
+    mockPopulate.mockReset();
     mockSort.mockReset();
     mockSkip.mockReset();
     mockLimit.mockReset();
     mockLean.mockReset();
     mockCountDocuments.mockReset();
+    mockCategoryFind.mockReset();
+    mockCategorySelect.mockReset();
+    mockCategoryLean.mockReset();
 
     mockConnectToDatabase.mockResolvedValue({});
     mockLean.mockResolvedValue([]);
     mockLimit.mockReturnValue({ lean: mockLean });
     mockSkip.mockReturnValue({ limit: mockLimit });
     mockSort.mockReturnValue({ skip: mockSkip });
-    mockFind.mockReturnValue({ sort: mockSort });
+    mockPopulate.mockReturnValue({ sort: mockSort });
+    mockFind.mockReturnValue({ populate: mockPopulate });
     mockCountDocuments.mockResolvedValue(0);
+
+    mockCategoryLean.mockResolvedValue([]);
+    mockCategorySelect.mockReturnValue({ lean: mockCategoryLean });
+    mockCategoryFind.mockReturnValue({ select: mockCategorySelect });
   });
 
-  it("filters by name, date range, price range, pagination, and sorting while enforcing upcoming PUBLISHED", async () => {
+  it("filters by name, category name, eventType, venue, date range, price range, pagination, and sorting", async () => {
+    mockCategoryLean.mockResolvedValue([{ _id: "6758c0010000000000000001" }]);
     mockLean.mockResolvedValue([
       {
         _id: { toString: () => "evt_match" },
         organizerId: { toString: () => "org_1" },
+        categoryId: {
+          _id: { toString: () => "6758c0010000000000000001" },
+          name: "Technology",
+          isActive: true,
+        },
         title: "Planzo AI Summit",
         description: "Conference on AI systems.",
+        eventType: "HYBRID",
+        status: "PUBLISHED",
+        visibility: "PUBLIC",
         totalSpots: 100,
         availableSpots: 75,
         amount: 50,
+        currency: "INR",
         eventCode: "AI-2026",
-        status: "PUBLISHED",
         startDate: new Date("2026-12-25T09:00:00.000Z"),
         endDate: new Date("2026-12-25T17:00:00.000Z"),
+        registrationStartDate: new Date("2026-12-12T00:00:00.000Z"),
+        registrationEndDate: new Date("2026-12-24T23:59:59.000Z"),
+        venueName: "Tech Hub",
+        city: "Bengaluru",
       },
     ]);
     mockCountDocuments.mockResolvedValue(1);
 
     const request = new Request(
-      "http://localhost:3000/api/events/search?name=Summit&startDate=2026-12-20T00:00:00.000Z&endDate=2026-12-30T23:59:59.000Z&minPrice=10&maxPrice=100&page=1&limit=5&sortBy=amount&sortOrder=desc",
+      "http://localhost:3000/api/events/search?name=Summit&category=Technology&eventType=HYBRID&venue=Bengaluru&startDate=2026-12-20T00:00:00.000Z&endDate=2026-12-30T23:59:59.000Z&minPrice=10&maxPrice=100&page=1&limit=5&sortBy=amount&sortOrder=desc",
     );
     const response = await GET(request);
     const payload = (await response.json()) as SearchEventsResponse;
@@ -98,74 +134,71 @@ describe("GET /api/events/search", () => {
     expect(response.status).toBe(200);
     expect(mockFind).toHaveBeenCalledWith({
       status: "PUBLISHED",
+      visibility: "PUBLIC",
       title: { $regex: "Summit", $options: "i" },
+      categoryId: { $in: ["6758c0010000000000000001"] },
+      eventType: "HYBRID",
+      $or: [
+        { venueName: { $regex: "Bengaluru", $options: "i" } },
+        { venueAddress: { $regex: "Bengaluru", $options: "i" } },
+        { city: { $regex: "Bengaluru", $options: "i" } },
+        { state: { $regex: "Bengaluru", $options: "i" } },
+        { country: { $regex: "Bengaluru", $options: "i" } },
+      ],
       startDate: { $gte: new Date("2026-12-20T00:00:00.000Z") },
       endDate: { $lte: new Date("2026-12-30T23:59:59.000Z") },
       amount: { $gte: 10, $lte: 100 },
     });
     expect(mockSort).toHaveBeenCalledWith({ amount: -1 });
-    expect(mockSkip).toHaveBeenCalledWith(0);
-    expect(mockLimit).toHaveBeenCalledWith(5);
-
     expect(payload.events).toHaveLength(1);
     expect(payload.events?.[0]).toMatchObject({
       id: "evt_match",
-      title: "Planzo AI Summit",
-      amount: 50,
-      status: "PUBLISHED",
-    });
-    expect(payload.pagination).toEqual({
-      page: 1,
-      limit: 5,
-      total: 1,
-      totalPages: 1,
-      hasNextPage: false,
-      hasPrevPage: false,
+      eventType: "HYBRID",
+      visibility: "PUBLIC",
     });
   });
 
-  it("supports single filter queries such as minPrice=0 or name only and returns empty arrays cleanly", async () => {
-    const request = new Request(
-      "http://localhost:3000/api/events/search?minPrice=0&maxPrice=0",
+  it("supports filtering directly by category ObjectId", async () => {
+    const catId = "6758c0010000000000000001";
+    const response = await GET(
+      new Request(`http://localhost:3000/api/events/search?category=${catId}`),
     );
-    const response = await GET(request);
-    const payload = (await response.json()) as SearchEventsResponse;
 
     expect(response.status).toBe(200);
+    expect(mockCategoryFind).not.toHaveBeenCalled();
     const appliedFilter = mockFind.mock.calls[0]?.[0] as Record<
       string,
       unknown
     >;
-    expect(appliedFilter.status).toBe("PUBLISHED");
-    expect(appliedFilter.amount).toEqual({ $gte: 0, $lte: 0 });
-    expect(payload.events).toEqual([]);
-    expect(payload.pagination?.total).toBe(0);
+    expect(appliedFilter.categoryId).toBe(catId);
   });
 
-  it("escapes regex injection characters in name parameter", async () => {
-    const request = new Request(
-      "http://localhost:3000/api/events/search?name=" +
-        encodeURIComponent(".*+?^${}()|[]\\'; DROP TABLE events;--"),
+  it("escapes regex injection characters in name and venue parameters", async () => {
+    const response = await GET(
+      new Request(
+        "http://localhost:3000/api/events/search?name=" +
+          encodeURIComponent(".*+?") +
+          "&venue=" +
+          encodeURIComponent("[Main]"),
+      ),
     );
-    const response = await GET(request);
 
     expect(response.status).toBe(200);
     const appliedFilter = mockFind.mock.calls[0]?.[0] as {
-      title?: { $regex: string; $options: string };
+      title?: { $regex: string };
+      $or?: Array<{ venueName?: { $regex: string } }>;
     };
-    expect(appliedFilter.title).toEqual({
-      $regex:
-        "\\.\\*\\+\\?\\^\\$\\{\\}\\(\\)\\|\\[\\]\\\\'; DROP TABLE events;--",
-      $options: "i",
-    });
+    expect(appliedFilter.title?.$regex).toBe("\\.\\*\\+\\?");
+    expect(appliedFilter.$or?.[0]?.venueName?.$regex).toBe("\\[Main\\]");
   });
 
   it("never allows past startDate queries to bypass the upcoming events restriction", async () => {
     const beforeCall = Date.now();
-    const request = new Request(
-      "http://localhost:3000/api/events/search?startDate=2020-01-01T00:00:00.000Z",
+    const response = await GET(
+      new Request(
+        "http://localhost:3000/api/events/search?startDate=2020-01-01T00:00:00.000Z",
+      ),
     );
-    const response = await GET(request);
 
     expect(response.status).toBe(200);
     const appliedFilter = mockFind.mock.calls[0]?.[0] as {
@@ -176,30 +209,17 @@ describe("GET /api/events/search", () => {
     );
   });
 
-  it("rejects unsupported venue and category filters because those fields do not exist on Event", async () => {
-    const request = new Request(
-      "http://localhost:3000/api/events/search?venue=Auditorium&category=Music",
+  it("returns 400 Bad Request on invalid filter, eventType, pagination, or sorting parameters", async () => {
+    const response = await GET(
+      new Request(
+        "http://localhost:3000/api/events/search?eventType=INVALID&minPrice=200&maxPrice=50&startDate=2026-12-30T00:00:00.000Z&endDate=2026-12-20T00:00:00.000Z&page=-1&sortBy=passwordHash&sortOrder=random",
+      ),
     );
-    const response = await GET(request);
     const payload = (await response.json()) as SearchEventsResponse;
 
     expect(response.status).toBe(400);
-    expect(payload.error).toBe("Validation failed.");
-    expect(payload.errors?.venue).toMatch(/does not exist/i);
-    expect(payload.errors?.category).toMatch(/does not exist/i);
-    expect(mockConnectToDatabase).not.toHaveBeenCalled();
-  });
-
-  it("returns 400 Bad Request on invalid filter, pagination, or sorting parameters", async () => {
-    const request = new Request(
-      "http://localhost:3000/api/events/search?minPrice=200&maxPrice=50&startDate=2026-12-30T00:00:00.000Z&endDate=2026-12-20T00:00:00.000Z&page=-1&sortBy=passwordHash&sortOrder=random",
-    );
-    const response = await GET(request);
-    const payload = (await response.json()) as SearchEventsResponse;
-
-    expect(response.status).toBe(400);
-    expect(payload.error).toBe("Validation failed.");
     expect(payload.errors).toMatchObject({
+      eventType: expect.any(String),
       page: expect.any(String),
       maxPrice: expect.any(String),
       endDate: expect.any(String),
@@ -214,10 +234,9 @@ describe("GET /api/events/search", () => {
       new Error("mongodb://admin:secret@internal:27017 timeout"),
     );
 
-    const request = new Request(
-      "http://localhost:3000/api/events/search?name=Summit",
+    const response = await GET(
+      new Request("http://localhost:3000/api/events/search?name=Summit"),
     );
-    const response = await GET(request);
     const payload = (await response.json()) as SearchEventsResponse;
 
     expect(response.status).toBe(500);

@@ -20,28 +20,50 @@ import { DashboardContent } from "@/components/dashboard/dashboard-content";
 import { OrganizeEventsPageContent } from "@/app/events/organize/page";
 import { EventsPageContent } from "@/app/events/page";
 
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 describe("Events UI page (E2E)", () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
     mockRedirect.mockClear();
     mockGetCurrentUser.mockReset();
-    globalThis.fetch = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
+    globalThis.fetch = vi.fn().mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/event-categories")) {
+        return jsonResponse({
+          categories: [
+            { id: "cat_1", name: "Technology", isActive: true },
+          ],
+        });
+      }
+      if (url.startsWith("/api/events/organize")) {
+        return jsonResponse({
           events: [
             {
-              id: "evt_e2e_1",
-              organizerId: "org_1",
-              title: "Planzo E2E Conference",
-              description: "Verified end-to-end event listing.",
-              totalSpots: 100,
-              availableSpots: 75,
-              amount: 40,
-              eventCode: "E2E-2026",
-              status: "PUBLISHED",
-              startDate: "2026-12-25T09:00:00.000Z",
-              endDate: "2026-12-25T17:00:00.000Z",
+              id: "evt_org_1",
+              organizerId: "admin_1",
+              categoryId: "cat_1",
+              category: { id: "cat_1", name: "Technology", isActive: true },
+              title: "Organizer E2E Summit",
+              description: "Organizer CRM event listing.",
+              eventCode: "EVT-2026-ORG001",
+              eventType: "ONLINE",
+              status: "DRAFT",
+              visibility: "PRIVATE",
+              totalSpots: 80,
+              availableSpots: 80,
+              amount: 25,
+              currency: "INR",
+              startDate: "2026-12-28T09:00:00.000Z",
+              endDate: "2026-12-28T17:00:00.000Z",
+              registrationStartDate: "2026-12-12T00:00:00.000Z",
+              registrationEndDate: "2026-12-27T23:59:59.000Z",
             },
           ],
           pagination: {
@@ -52,10 +74,44 @@ describe("Events UI page (E2E)", () => {
             hasNextPage: false,
             hasPrevPage: false,
           },
-        }),
-        { status: 200 },
-      ),
-    );
+        });
+      }
+      return jsonResponse({
+        events: [
+          {
+            id: "evt_e2e_1",
+            organizerId: "org_1",
+            categoryId: "cat_1",
+            category: { id: "cat_1", name: "Technology", isActive: true },
+            title: "Planzo E2E Conference",
+            description: "Verified end-to-end event listing.",
+            eventCode: "E2E-2026",
+            eventType: "OFFLINE",
+            status: "PUBLISHED",
+            visibility: "PUBLIC",
+            totalSpots: 100,
+            availableSpots: 75,
+            amount: 40,
+            currency: "INR",
+            startDate: "2026-12-25T09:00:00.000Z",
+            endDate: "2026-12-25T17:00:00.000Z",
+            registrationStartDate: "2026-12-12T00:00:00.000Z",
+            registrationEndDate: "2026-12-24T23:59:59.000Z",
+            venueName: "Main Auditorium",
+            city: "Pune",
+            country: "India",
+          },
+        ],
+        pagination: {
+          page: 1,
+          limit: 10,
+          total: 1,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPrevPage: false,
+        },
+      });
+    });
   });
 
   afterEach(() => {
@@ -150,37 +206,6 @@ describe("Events UI page (E2E)", () => {
       email: "admin@example.com",
       role: "admin",
     });
-
-    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          events: [
-            {
-              id: "evt_org_1",
-              organizerId: "admin_1",
-              title: "Organizer E2E Summit",
-              description: "Organizer CRM event listing.",
-              totalSpots: 80,
-              availableSpots: 80,
-              amount: 25,
-              eventCode: "EVT-2026-ORG001",
-              status: "DRAFT",
-              startDate: "2026-12-28T09:00:00.000Z",
-              endDate: "2026-12-28T17:00:00.000Z",
-            },
-          ],
-          pagination: {
-            page: 1,
-            limit: 10,
-            total: 1,
-            totalPages: 1,
-            hasNextPage: false,
-            hasPrevPage: false,
-          },
-        }),
-        { status: 200 },
-      ),
-    );
 
     render(await OrganizeEventsPageContent());
 

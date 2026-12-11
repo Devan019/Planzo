@@ -1,35 +1,86 @@
-import { EVENT_STATUSES, type EventStatus } from "@/lib/events/constants";
+import {
+  DEFAULT_CURRENCY,
+  EVENT_STATUSES,
+  EVENT_TYPES,
+  EVENT_VISIBILITIES,
+  type EventStatus,
+  type EventType,
+  type EventVisibility,
+} from "@/lib/events/constants";
 
 export interface CreateEventInput {
-  organizerId: string;
+  categoryId: string;
   title: string;
   description: string;
+  eventCode: string;
+  eventType: EventType;
+  visibility: EventVisibility;
   totalSpots: number;
   amount: number;
-  eventCode: string;
+  currency: string;
   startDate: Date;
   endDate: Date;
+  registrationStartDate: Date;
+  registrationEndDate: Date;
+  venueName?: string;
+  venueAddress?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  postalCode?: string;
+  onlineMeetingUrl?: string;
+  bannerImage?: string;
+  termsAndConditions?: string;
+  cancellationPolicy?: string;
 }
 
 export interface UpdateEventInput {
+  categoryId?: string;
   title?: string;
   description?: string;
+  eventCode?: string;
+  eventType?: EventType;
+  status?: EventStatus;
+  visibility?: EventVisibility;
   totalSpots?: number;
   availableSpots?: number;
   amount?: number;
-  eventCode?: string;
-  status?: EventStatus;
+  currency?: string;
   startDate?: Date;
   endDate?: Date;
+  registrationStartDate?: Date;
+  registrationEndDate?: Date;
+  venueName?: string;
+  venueAddress?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  postalCode?: string;
+  onlineMeetingUrl?: string;
+  bannerImage?: string;
+  termsAndConditions?: string;
+  cancellationPolicy?: string;
 }
 
 export type EventValidationResult<T> =
   | { success: true; data: T }
   | { success: false; errors: Record<string, string> };
 
-const MAX_TITLE_LENGTH = 200;
+const MAX_TITLE_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 5000;
-const MAX_EVENT_CODE_LENGTH = 64;
+const MAX_EVENT_CODE_LENGTH = 50;
+const MAX_VENUE_NAME_LENGTH = 255;
+const MAX_VENUE_ADDRESS_LENGTH = 2000;
+const MAX_GEO_LENGTH = 100;
+const MAX_POSTAL_CODE_LENGTH = 20;
+const MAX_URL_LENGTH = 2000;
+const MAX_BANNER_IMAGE_LENGTH = 3_000_000;
+const MAX_POLICY_LENGTH = 10_000;
+const MAX_AMOUNT_DECIMAL_10_2 = 99_999_999.99;
+
+const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
+const DATA_IMAGE_REGEX =
+  /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 
 export const DEFAULT_EVENT_PAGE = 1;
 export const DEFAULT_EVENT_LIMIT = 10;
@@ -57,6 +108,9 @@ export interface OrganizeEventsQuery extends ListEventsQuery {
 
 export interface SearchEventsQuery extends ListEventsQuery {
   name?: string;
+  category?: string;
+  eventType?: EventType;
+  venue?: string;
   startDate?: Date;
   endDate?: Date;
   minPrice?: number;
@@ -72,6 +126,10 @@ export interface PaginationMeta {
   totalPages: number;
   hasNextPage: boolean;
   hasPrevPage: boolean;
+}
+
+export function isObjectIdString(value: string): boolean {
+  return OBJECT_ID_REGEX.test(value);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -95,6 +153,93 @@ function validateRequiredText(
   }
 
   return { value: trimmed };
+}
+
+function validateOptionalText(
+  value: unknown,
+  fieldLabel: string,
+  maxLength?: number,
+): { value?: string; error?: string } {
+  if (value === undefined || value === null) {
+    return { value: "" };
+  }
+
+  if (typeof value !== "string") {
+    return { error: `${fieldLabel} must be a string.` };
+  }
+
+  const trimmed = value.trim();
+  if (maxLength !== undefined && trimmed.length > maxLength) {
+    return {
+      error: `${fieldLabel} must not exceed ${maxLength} characters.`,
+    };
+  }
+
+  return { value: trimmed };
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function validateOptionalHttpUrl(
+  value: unknown,
+  fieldLabel: string,
+): { value?: string; error?: string } {
+  const textResult = validateOptionalText(value, fieldLabel, MAX_URL_LENGTH);
+  if (textResult.error) {
+    return { error: textResult.error };
+  }
+
+  const trimmed = textResult.value ?? "";
+  if (!trimmed) {
+    return { value: "" };
+  }
+
+  if (!isValidHttpUrl(trimmed)) {
+    return {
+      error: `${fieldLabel} must be a valid http or https URL.`,
+    };
+  }
+
+  return { value: trimmed };
+}
+
+function validateOptionalBannerImage(value: unknown): {
+  value?: string;
+  error?: string;
+} {
+  const textResult = validateOptionalText(
+    value,
+    "Banner image",
+    MAX_BANNER_IMAGE_LENGTH,
+  );
+  if (textResult.error) {
+    return { error: textResult.error };
+  }
+
+  const trimmed = textResult.value ?? "";
+  if (!trimmed) {
+    return { value: "" };
+  }
+
+  if (
+    isValidHttpUrl(trimmed) ||
+    trimmed.startsWith("/") ||
+    DATA_IMAGE_REGEX.test(trimmed)
+  ) {
+    return { value: trimmed };
+  }
+
+  return {
+    error:
+      "Banner image must be a valid http/https URL, relative path, or base64 image.",
+  };
 }
 
 function parseRequiredDate(
@@ -174,11 +319,66 @@ function validateAmountField(value: unknown): {
   if (value < 0) {
     return { error: "Amount must be 0 or greater." };
   }
-  return { value };
+  if (value > MAX_AMOUNT_DECIMAL_10_2) {
+    return { error: "Amount exceeds maximum allowed value." };
+  }
+  if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) {
+    return { error: "Amount must have at most 2 decimal places." };
+  }
+  return { value: Math.round(value * 100) / 100 };
+}
+
+function validateCurrencyField(
+  value: unknown,
+  required = false,
+): { value?: string; error?: string } {
+  if (value === undefined) {
+    return required
+      ? { error: "Currency is required." }
+      : { value: DEFAULT_CURRENCY };
+  }
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return { error: "Only INR (Indian Rupees) currency is supported." };
+  }
+  const normalized = value.trim().toUpperCase();
+  if (normalized !== DEFAULT_CURRENCY) {
+    return { error: "Only INR (Indian Rupees) currency is supported." };
+  }
+  return { value: DEFAULT_CURRENCY };
+}
+
+function validateEnumField<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  fieldLabel: string,
+  required: boolean,
+  defaultValue?: T,
+): { value?: T; error?: string } {
+  if (value === undefined) {
+    if (required) {
+      return { error: `${fieldLabel} is required.` };
+    }
+    return { value: defaultValue };
+  }
+
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return {
+      error: `${fieldLabel} must be one of: ${allowed.join(", ")}.`,
+    };
+  }
+
+  const normalized = value.trim().toUpperCase();
+  if ((allowed as readonly string[]).includes(normalized)) {
+    return { value: normalized as T };
+  }
+
+  return {
+    error: `${fieldLabel} must be one of: ${allowed.join(", ")}.`,
+  };
 }
 
 /**
- * Validates and normalizes event creation input while stripping unexpected fields.
+ * Validates and normalizes event creation input while stripping unexpected or immutable fields.
  */
 export function validateCreateEventInput(
   input: unknown,
@@ -192,12 +392,14 @@ export function validateCreateEventInput(
 
   const errors: Record<string, string> = {};
 
-  const organizerIdResult = validateRequiredText(
-    input.organizerId,
-    "Organizer ID",
-  );
-  if (organizerIdResult.error) {
-    errors.organizerId = organizerIdResult.error;
+  const categoryResult = validateRequiredText(input.categoryId, "Category");
+  if (categoryResult.error) {
+    errors.categoryId = categoryResult.error;
+  } else if (
+    categoryResult.value &&
+    !isObjectIdString(categoryResult.value)
+  ) {
+    errors.categoryId = "Category ID must be a valid identifier.";
   }
 
   const titleResult = validateRequiredText(
@@ -218,6 +420,36 @@ export function validateCreateEventInput(
     errors.description = descriptionResult.error;
   }
 
+  const eventCodeResult = validateRequiredText(
+    input.eventCode,
+    "Event code",
+    MAX_EVENT_CODE_LENGTH,
+  );
+  if (eventCodeResult.error) {
+    errors.eventCode = eventCodeResult.error;
+  }
+
+  const eventTypeResult = validateEnumField(
+    input.eventType,
+    EVENT_TYPES,
+    "Event type",
+    true,
+  );
+  if (eventTypeResult.error) {
+    errors.eventType = eventTypeResult.error;
+  }
+
+  const visibilityResult = validateEnumField(
+    input.visibility,
+    EVENT_VISIBILITIES,
+    "Visibility",
+    false,
+    "PUBLIC",
+  );
+  if (visibilityResult.error) {
+    errors.visibility = visibilityResult.error;
+  }
+
   const totalSpotsResult = validateTotalSpotsField(input.totalSpots);
   if (totalSpotsResult.error) {
     errors.totalSpots = totalSpotsResult.error;
@@ -228,13 +460,9 @@ export function validateCreateEventInput(
     errors.amount = amountResult.error;
   }
 
-  const eventCodeResult = validateRequiredText(
-    input.eventCode,
-    "Event code",
-    MAX_EVENT_CODE_LENGTH,
-  );
-  if (eventCodeResult.error) {
-    errors.eventCode = eventCodeResult.error;
+  const currencyResult = validateCurrencyField(input.currency);
+  if (currencyResult.error) {
+    errors.currency = currencyResult.error;
   }
 
   const startDateResult = parseRequiredDate(input.startDate, "Start date");
@@ -255,16 +483,134 @@ export function validateCreateEventInput(
     errors.endDate = "End date must be after start date.";
   }
 
+  const regStartResult = parseRequiredDate(
+    input.registrationStartDate,
+    "Registration start date",
+  );
+  if (regStartResult.error) {
+    errors.registrationStartDate = regStartResult.error;
+  }
+
+  const regEndResult = parseRequiredDate(
+    input.registrationEndDate,
+    "Registration end date",
+  );
+  if (regEndResult.error) {
+    errors.registrationEndDate = regEndResult.error;
+  }
+
+  if (
+    regStartResult.date &&
+    regEndResult.date &&
+    regEndResult.date.getTime() <= regStartResult.date.getTime()
+  ) {
+    errors.registrationEndDate =
+      "Registration end date must be after registration start date.";
+  }
+
+  const eventType = eventTypeResult.value;
+  const requiresVenue = eventType === "OFFLINE" || eventType === "HYBRID";
+  const requiresOnlineUrl = eventType === "ONLINE";
+
+  const venueNameRes = requiresVenue
+    ? validateRequiredText(input.venueName, "Venue name", MAX_VENUE_NAME_LENGTH)
+    : validateOptionalText(
+        input.venueName,
+        "Venue name",
+        MAX_VENUE_NAME_LENGTH,
+      );
+  if (venueNameRes.error) errors.venueName = venueNameRes.error;
+
+  const venueAddressRes = requiresVenue
+    ? validateRequiredText(
+        input.venueAddress,
+        "Venue address",
+        MAX_VENUE_ADDRESS_LENGTH,
+      )
+    : validateOptionalText(
+        input.venueAddress,
+        "Venue address",
+        MAX_VENUE_ADDRESS_LENGTH,
+      );
+  if (venueAddressRes.error) errors.venueAddress = venueAddressRes.error;
+
+  const cityRes = requiresVenue
+    ? validateRequiredText(input.city, "City", MAX_GEO_LENGTH)
+    : validateOptionalText(input.city, "City", MAX_GEO_LENGTH);
+  if (cityRes.error) errors.city = cityRes.error;
+
+  const stateRes = requiresVenue
+    ? validateRequiredText(input.state, "State", MAX_GEO_LENGTH)
+    : validateOptionalText(input.state, "State", MAX_GEO_LENGTH);
+  if (stateRes.error) errors.state = stateRes.error;
+
+  const countryRes = requiresVenue
+    ? validateRequiredText(input.country, "Country", MAX_GEO_LENGTH)
+    : validateOptionalText(input.country, "Country", MAX_GEO_LENGTH);
+  if (countryRes.error) errors.country = countryRes.error;
+
+  const postalCodeRes = requiresVenue
+    ? validateRequiredText(
+        input.postalCode,
+        "Postal code",
+        MAX_POSTAL_CODE_LENGTH,
+      )
+    : validateOptionalText(
+        input.postalCode,
+        "Postal code",
+        MAX_POSTAL_CODE_LENGTH,
+      );
+  if (postalCodeRes.error) errors.postalCode = postalCodeRes.error;
+
+  const onlineMeetingUrlRes = validateOptionalHttpUrl(
+    input.onlineMeetingUrl,
+    "Online meeting URL",
+  );
+  if (onlineMeetingUrlRes.error) {
+    errors.onlineMeetingUrl = onlineMeetingUrlRes.error;
+  } else if (requiresOnlineUrl && !onlineMeetingUrlRes.value) {
+    errors.onlineMeetingUrl =
+      "Online meeting URL is required for ONLINE events.";
+  }
+
+  const bannerImageRes = validateOptionalBannerImage(input.bannerImage);
+  if (bannerImageRes.error) {
+    errors.bannerImage = bannerImageRes.error;
+  }
+
+  const termsRes = validateOptionalText(
+    input.termsAndConditions,
+    "Terms and conditions",
+    MAX_POLICY_LENGTH,
+  );
+  if (termsRes.error) {
+    errors.termsAndConditions = termsRes.error;
+  }
+
+  const cancellationRes = validateOptionalText(
+    input.cancellationPolicy,
+    "Cancellation policy",
+    MAX_POLICY_LENGTH,
+  );
+  if (cancellationRes.error) {
+    errors.cancellationPolicy = cancellationRes.error;
+  }
+
   if (
     Object.keys(errors).length > 0 ||
-    !organizerIdResult.value ||
+    !categoryResult.value ||
     !titleResult.value ||
     !descriptionResult.value ||
+    !eventCodeResult.value ||
+    !eventTypeResult.value ||
+    !visibilityResult.value ||
     totalSpotsResult.value === undefined ||
     amountResult.value === undefined ||
-    !eventCodeResult.value ||
+    !currencyResult.value ||
     !startDateResult.date ||
-    !endDateResult.date
+    !endDateResult.date ||
+    !regStartResult.date ||
+    !regEndResult.date
   ) {
     return { success: false, errors };
   }
@@ -272,14 +618,33 @@ export function validateCreateEventInput(
   return {
     success: true,
     data: {
-      organizerId: organizerIdResult.value,
+      categoryId: categoryResult.value,
       title: titleResult.value,
       description: descriptionResult.value,
+      eventCode: eventCodeResult.value.toUpperCase(),
+      eventType: eventTypeResult.value,
+      visibility: visibilityResult.value,
       totalSpots: totalSpotsResult.value,
       amount: amountResult.value,
-      eventCode: eventCodeResult.value.toUpperCase(),
+      currency: currencyResult.value,
       startDate: startDateResult.date,
       endDate: endDateResult.date,
+      registrationStartDate: regStartResult.date,
+      registrationEndDate: regEndResult.date,
+      ...(venueNameRes.value ? { venueName: venueNameRes.value } : {}),
+      ...(venueAddressRes.value ? { venueAddress: venueAddressRes.value } : {}),
+      ...(cityRes.value ? { city: cityRes.value } : {}),
+      ...(stateRes.value ? { state: stateRes.value } : {}),
+      ...(countryRes.value ? { country: countryRes.value } : {}),
+      ...(postalCodeRes.value ? { postalCode: postalCodeRes.value } : {}),
+      ...(onlineMeetingUrlRes.value
+        ? { onlineMeetingUrl: onlineMeetingUrlRes.value }
+        : {}),
+      ...(bannerImageRes.value ? { bannerImage: bannerImageRes.value } : {}),
+      ...(termsRes.value ? { termsAndConditions: termsRes.value } : {}),
+      ...(cancellationRes.value
+        ? { cancellationPolicy: cancellationRes.value }
+        : {}),
     },
   };
 }
@@ -300,6 +665,18 @@ export function validateUpdateEventInput(
   const errors: Record<string, string> = {};
   const data: UpdateEventInput = {};
   let hasUpdatableField = false;
+
+  if ("categoryId" in input && input.categoryId !== undefined) {
+    hasUpdatableField = true;
+    const result = validateRequiredText(input.categoryId, "Category");
+    if (result.error) {
+      errors.categoryId = result.error;
+    } else if (result.value && !isObjectIdString(result.value)) {
+      errors.categoryId = "Category ID must be a valid identifier.";
+    } else if (result.value) {
+      data.categoryId = result.value;
+    }
+  }
 
   if ("title" in input && input.title !== undefined) {
     hasUpdatableField = true;
@@ -322,6 +699,36 @@ export function validateUpdateEventInput(
       errors.description = result.error;
     } else if (result.value !== undefined) {
       data.description = result.value;
+    }
+  }
+
+  if ("eventType" in input && input.eventType !== undefined) {
+    hasUpdatableField = true;
+    const result = validateEnumField(
+      input.eventType,
+      EVENT_TYPES,
+      "Event type",
+      true,
+    );
+    if (result.error) {
+      errors.eventType = result.error;
+    } else if (result.value !== undefined) {
+      data.eventType = result.value;
+    }
+  }
+
+  if ("visibility" in input && input.visibility !== undefined) {
+    hasUpdatableField = true;
+    const result = validateEnumField(
+      input.visibility,
+      EVENT_VISIBILITIES,
+      "Visibility",
+      true,
+    );
+    if (result.error) {
+      errors.visibility = result.error;
+    } else if (result.value !== undefined) {
+      data.visibility = result.value;
     }
   }
 
@@ -355,6 +762,16 @@ export function validateUpdateEventInput(
     }
   }
 
+  if ("currency" in input && input.currency !== undefined) {
+    hasUpdatableField = true;
+    const result = validateCurrencyField(input.currency, true);
+    if (result.error) {
+      errors.currency = result.error;
+    } else if (result.value !== undefined) {
+      data.currency = result.value;
+    }
+  }
+
   if ("eventCode" in input && input.eventCode !== undefined) {
     hasUpdatableField = true;
     const result = validateRequiredText(
@@ -371,15 +788,16 @@ export function validateUpdateEventInput(
 
   if ("status" in input && input.status !== undefined) {
     hasUpdatableField = true;
-    if (typeof input.status !== "string") {
-      errors.status = `Status must be one of: ${EVENT_STATUSES.join(", ")}.`;
-    } else {
-      const trimmedStatus = input.status.trim();
-      if ((EVENT_STATUSES as readonly string[]).includes(trimmedStatus)) {
-        data.status = trimmedStatus as EventStatus;
-      } else {
-        errors.status = `Status must be one of: ${EVENT_STATUSES.join(", ")}.`;
-      }
+    const result = validateEnumField(
+      input.status,
+      EVENT_STATUSES,
+      "Status",
+      true,
+    );
+    if (result.error) {
+      errors.status = result.error;
+    } else if (result.value !== undefined) {
+      data.status = result.value;
     }
   }
 
@@ -403,6 +821,112 @@ export function validateUpdateEventInput(
     }
   }
 
+  if (
+    "registrationStartDate" in input &&
+    input.registrationStartDate !== undefined
+  ) {
+    hasUpdatableField = true;
+    const result = parseRequiredDate(
+      input.registrationStartDate,
+      "Registration start date",
+    );
+    if (result.error) {
+      errors.registrationStartDate = result.error;
+    } else if (result.date) {
+      data.registrationStartDate = result.date;
+    }
+  }
+
+  if (
+    "registrationEndDate" in input &&
+    input.registrationEndDate !== undefined
+  ) {
+    hasUpdatableField = true;
+    const result = parseRequiredDate(
+      input.registrationEndDate,
+      "Registration end date",
+    );
+    if (result.error) {
+      errors.registrationEndDate = result.error;
+    } else if (result.date) {
+      data.registrationEndDate = result.date;
+    }
+  }
+
+  const optionalVenueUpdates: Array<
+    [keyof UpdateEventInput, string, number]
+  > = [
+    ["venueName", "Venue name", MAX_VENUE_NAME_LENGTH],
+    ["venueAddress", "Venue address", MAX_VENUE_ADDRESS_LENGTH],
+    ["city", "City", MAX_GEO_LENGTH],
+    ["state", "State", MAX_GEO_LENGTH],
+    ["country", "Country", MAX_GEO_LENGTH],
+    ["postalCode", "Postal code", MAX_POSTAL_CODE_LENGTH],
+  ];
+
+  for (const [field, label, maxLen] of optionalVenueUpdates) {
+    if (field in input && input[field] !== undefined) {
+      hasUpdatableField = true;
+      const result = validateOptionalText(input[field], label, maxLen);
+      if (result.error) {
+        errors[field] = result.error;
+      } else if (result.value !== undefined) {
+        data[field] = result.value as never;
+      }
+    }
+  }
+
+  if ("onlineMeetingUrl" in input && input.onlineMeetingUrl !== undefined) {
+    hasUpdatableField = true;
+    const result = validateOptionalHttpUrl(
+      input.onlineMeetingUrl,
+      "Online meeting URL",
+    );
+    if (result.error) {
+      errors.onlineMeetingUrl = result.error;
+    } else if (result.value !== undefined) {
+      data.onlineMeetingUrl = result.value;
+    }
+  }
+
+  if ("bannerImage" in input && input.bannerImage !== undefined) {
+    hasUpdatableField = true;
+    const result = validateOptionalBannerImage(input.bannerImage);
+    if (result.error) {
+      errors.bannerImage = result.error;
+    } else if (result.value !== undefined) {
+      data.bannerImage = result.value;
+    }
+  }
+
+  if ("termsAndConditions" in input && input.termsAndConditions !== undefined) {
+    hasUpdatableField = true;
+    const result = validateOptionalText(
+      input.termsAndConditions,
+      "Terms and conditions",
+      MAX_POLICY_LENGTH,
+    );
+    if (result.error) {
+      errors.termsAndConditions = result.error;
+    } else if (result.value !== undefined) {
+      data.termsAndConditions = result.value;
+    }
+  }
+
+  if ("cancellationPolicy" in input && input.cancellationPolicy !== undefined) {
+    hasUpdatableField = true;
+    const result = validateOptionalText(
+      input.cancellationPolicy,
+      "Cancellation policy",
+      MAX_POLICY_LENGTH,
+    );
+    if (result.error) {
+      errors.cancellationPolicy = result.error;
+    } else if (result.value !== undefined) {
+      data.cancellationPolicy = result.value;
+    }
+  }
+
   if (!hasUpdatableField) {
     return {
       success: false,
@@ -416,6 +940,15 @@ export function validateUpdateEventInput(
     data.endDate.getTime() <= data.startDate.getTime()
   ) {
     errors.endDate = "End date must be after start date.";
+  }
+
+  if (
+    data.registrationStartDate &&
+    data.registrationEndDate &&
+    data.registrationEndDate.getTime() <= data.registrationStartDate.getTime()
+  ) {
+    errors.registrationEndDate =
+      "Registration end date must be after registration start date.";
   }
 
   if (
@@ -531,7 +1064,7 @@ function parseOptionalNonNegativeNumberParam(
 }
 
 /**
- * Validates pagination query parameters for listing upcoming published events.
+ * Validates pagination query parameters for listing upcoming published public events.
  */
 export function validateListEventsQuery(
   searchParams: URLSearchParams,
@@ -615,7 +1148,7 @@ export function validateOrganizeEventsQuery(
 }
 
 /**
- * Validates query parameters for searching upcoming published events against existing Event schema fields.
+ * Validates query parameters for searching upcoming published public events.
  */
 export function validateSearchEventsQuery(
   searchParams: URLSearchParams,
@@ -638,16 +1171,40 @@ export function validateSearchEventsQuery(
     }
   }
 
-  const rawVenue = searchParams.get("venue");
-  if (rawVenue !== null && rawVenue.trim().length > 0) {
-    errors.venue =
-      "Unsupported filter: 'venue' does not exist on the Event schema.";
+  const rawCategory =
+    searchParams.get("category") ?? searchParams.get("categoryId");
+  let category: string | undefined;
+  if (rawCategory !== null && rawCategory.trim().length > 0) {
+    const trimmedCategory = rawCategory.trim();
+    if (trimmedCategory.length > MAX_GEO_LENGTH) {
+      errors.category = `Category filter must not exceed ${MAX_GEO_LENGTH} characters.`;
+    } else {
+      category = trimmedCategory;
+    }
   }
 
-  const rawCategory = searchParams.get("category");
-  if (rawCategory !== null && rawCategory.trim().length > 0) {
-    errors.category =
-      "Unsupported filter: 'category' does not exist on the Event schema.";
+  const rawEventType = searchParams.get("eventType");
+  let eventType: EventType | undefined;
+  if (rawEventType !== null && rawEventType.trim().length > 0) {
+    const candidate = rawEventType.trim().toUpperCase();
+    if (candidate !== "ALL") {
+      if ((EVENT_TYPES as readonly string[]).includes(candidate)) {
+        eventType = candidate as EventType;
+      } else {
+        errors.eventType = `Event type must be one of: ${EVENT_TYPES.join(", ")}.`;
+      }
+    }
+  }
+
+  const rawVenue = searchParams.get("venue");
+  let venue: string | undefined;
+  if (rawVenue !== null && rawVenue.trim().length > 0) {
+    const trimmedVenue = rawVenue.trim();
+    if (trimmedVenue.length > MAX_VENUE_NAME_LENGTH) {
+      errors.venue = `Venue filter must not exceed ${MAX_VENUE_NAME_LENGTH} characters.`;
+    } else {
+      venue = trimmedVenue;
+    }
   }
 
   const startDateResult = parseOptionalDateParam(
@@ -730,6 +1287,9 @@ export function validateSearchEventsQuery(
       page: paginationResult.data.page,
       limit: paginationResult.data.limit,
       ...(name !== undefined ? { name } : {}),
+      ...(category !== undefined ? { category } : {}),
+      ...(eventType !== undefined ? { eventType } : {}),
+      ...(venue !== undefined ? { venue } : {}),
       ...(startDateResult.date ? { startDate: startDateResult.date } : {}),
       ...(endDateResult.date ? { endDate: endDateResult.date } : {}),
       ...(minPriceResult.value !== undefined

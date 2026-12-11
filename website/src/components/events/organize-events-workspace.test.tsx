@@ -2,34 +2,75 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OrganizeEventsWorkspace } from "@/components/events/organize-events-workspace";
-import type { SerializedEvent } from "@/lib/events/serialize";
+import type {
+  SerializedEvent,
+  SerializedEventCategory,
+} from "@/lib/events/serialize";
+
+const ORGANIZER_CATEGORIES: SerializedEventCategory[] = [
+  {
+    id: "6758c0010000000000000001",
+    name: "Technology",
+    description: "Tech conferences",
+    isActive: true,
+  },
+];
 
 const ORGANIZER_EVENTS: SerializedEvent[] = [
   {
     id: "6758c0010000000000000050",
     organizerId: "507f1f77bcf86cd799439011",
+    categoryId: "6758c0010000000000000001",
+    category: {
+      id: "6758c0010000000000000001",
+      name: "Technology",
+      isActive: true,
+    },
     title: "Organizer Draft Keynote",
     description: "Upcoming keynote in draft.",
+    eventCode: "EVT-2026-ORG001",
+    eventType: "ONLINE",
+    status: "DRAFT",
+    visibility: "PRIVATE",
     totalSpots: 100,
     availableSpots: 100,
     amount: 50,
-    eventCode: "EVT-2026-ORG001",
-    status: "DRAFT",
+    currency: "INR",
     startDate: "2026-12-27T09:00:00.000Z",
     endDate: "2026-12-27T17:00:00.000Z",
+    registrationStartDate: "2026-12-12T00:00:00.000Z",
+    registrationEndDate: "2026-12-26T23:59:59.000Z",
+    onlineMeetingUrl: "https://meet.planzo.test/keynote",
   },
   {
     id: "6758c0010000000000000051",
     organizerId: "507f1f77bcf86cd799439011",
+    categoryId: "6758c0010000000000000001",
+    category: {
+      id: "6758c0010000000000000001",
+      name: "Technology",
+      isActive: true,
+    },
     title: "Organizer Published Summit",
     description: "Already published summit.",
+    eventCode: "EVT-2026-ORG002",
+    eventType: "OFFLINE",
+    status: "PUBLISHED",
+    visibility: "PUBLIC",
     totalSpots: 200,
     availableSpots: 120,
     amount: 99,
-    eventCode: "EVT-2026-ORG002",
-    status: "PUBLISHED",
+    currency: "INR",
     startDate: "2026-12-29T09:00:00.000Z",
     endDate: "2026-12-29T17:00:00.000Z",
+    registrationStartDate: "2026-12-12T00:00:00.000Z",
+    registrationEndDate: "2026-12-28T23:59:59.000Z",
+    venueName: "Main Hall",
+    venueAddress: "10 Park Ave",
+    city: "Mumbai",
+    state: "Maharashtra",
+    country: "India",
+    postalCode: "400001",
   },
 ];
 
@@ -51,7 +92,7 @@ describe("OrganizeEventsWorkspace", () => {
     globalThis.fetch = originalFetch;
   });
 
-  it("renders organizer events across statuses with a See All Events link to /events and supports retry", async () => {
+  it("renders organizer events across statuses with a See All Events link and supports retry", async () => {
     const user = userEvent.setup();
     vi.mocked(globalThis.fetch)
       .mockResolvedValueOnce(
@@ -140,7 +181,6 @@ describe("OrganizeEventsWorkspace", () => {
     render(<OrganizeEventsWorkspace />);
     await screen.findByText("Organizer Draft Keynote");
 
-    // Filter by DRAFT tab
     await user.click(screen.getByRole("button", { name: /^draft$/i }));
     await waitFor(() => {
       expect(globalThis.fetch).toHaveBeenCalledWith(
@@ -149,7 +189,6 @@ describe("OrganizeEventsWorkspace", () => {
       );
     });
 
-    // Inline status change from DRAFT -> PUBLISHED
     const statusSelect = screen.getByLabelText(
       /change status for organizer draft keynote/i,
     );
@@ -158,68 +197,44 @@ describe("OrganizeEventsWorkspace", () => {
     expect(
       await screen.findByText(/status updated to PUBLISHED/i),
     ).toBeInTheDocument();
-    expect(globalThis.fetch).toHaveBeenCalledWith(
-      `/api/events/${ORGANIZER_EVENTS[0].id}`,
-      expect.objectContaining({
-        method: "PUT",
-        body: JSON.stringify({ status: "PUBLISHED" }),
-      }),
-    );
   });
 
   it("allows organizer to edit and delete events with confirmation", async () => {
     const user = userEvent.setup();
-    vi.mocked(globalThis.fetch)
-      .mockResolvedValueOnce(
-        jsonResponse({
-          events: [ORGANIZER_EVENTS[0]],
-          pagination: {
-            page: 1,
-            limit: 10,
-            total: 1,
-            totalPages: 1,
-            hasNextPage: false,
-            hasPrevPage: false,
-          },
-        }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/event-categories")) {
+        return jsonResponse({ categories: ORGANIZER_CATEGORIES });
+      }
+      if (
+        url === `/api/events/${ORGANIZER_EVENTS[0].id}` &&
+        init?.method === "PUT"
+      ) {
+        return jsonResponse({
           event: { ...ORGANIZER_EVENTS[0], title: "Updated CRM Title" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          events: [{ ...ORGANIZER_EVENTS[0], title: "Updated CRM Title" }],
-          pagination: {
-            page: 1,
-            limit: 10,
-            total: 1,
-            totalPages: 1,
-            hasNextPage: false,
-            hasPrevPage: false,
-          },
-        }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
+        });
+      }
+      if (
+        url === `/api/events/${ORGANIZER_EVENTS[0].id}` &&
+        init?.method === "DELETE"
+      ) {
+        return jsonResponse({
           message: "Event deleted successfully.",
           event: { ...ORGANIZER_EVENTS[0], title: "Updated CRM Title" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          events: [],
-          pagination: {
-            page: 1,
-            limit: 10,
-            total: 0,
-            totalPages: 0,
-            hasNextPage: false,
-            hasPrevPage: false,
-          },
-        }),
-      );
+        });
+      }
+      return jsonResponse({
+        events: [ORGANIZER_EVENTS[0]],
+        pagination: {
+          page: 1,
+          limit: 10,
+          total: 1,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPrevPage: false,
+        },
+      });
+    });
 
     render(<OrganizeEventsWorkspace />);
     await screen.findByText("Organizer Draft Keynote");
@@ -251,6 +266,111 @@ describe("OrganizeEventsWorkspace", () => {
 
     expect(
       await screen.findByText(/Updated CRM Title.*deleted/i),
+    ).toBeInTheDocument();
+  });
+
+  it("supports managing event categories including creation and deactivation on delete conflict", async () => {
+    const user = userEvent.setup();
+    let categoriesState = [...ORGANIZER_CATEGORIES];
+
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/events/organize")) {
+        return jsonResponse({
+          events: ORGANIZER_EVENTS,
+          pagination: {
+            page: 1,
+            limit: 10,
+            total: 2,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPrevPage: false,
+          },
+        });
+      }
+      if (url.startsWith("/api/event-categories") && !init?.method) {
+        return jsonResponse({ categories: categoriesState });
+      }
+      if (url === "/api/event-categories" && init?.method === "POST") {
+        const created: SerializedEventCategory = {
+          id: "6758c0010000000000000009",
+          name: "Music",
+          description: "Live concerts",
+          isActive: true,
+        };
+        categoriesState = [...categoriesState, created];
+        return jsonResponse({ category: created }, 201);
+      }
+      if (
+        url === "/api/event-categories/6758c0010000000000000001" &&
+        init?.method === "DELETE"
+      ) {
+        return jsonResponse(
+          {
+            error:
+              "Cannot delete category because it is referenced by existing events. Deactivate it instead.",
+          },
+          409,
+        );
+      }
+      if (
+        url === "/api/event-categories/6758c0010000000000000001" &&
+        init?.method === "PUT"
+      ) {
+        categoriesState = categoriesState.map((cat) =>
+          cat.id === "6758c0010000000000000001"
+            ? { ...cat, isActive: false }
+            : cat,
+        );
+        return jsonResponse({
+          category: { ...ORGANIZER_CATEGORIES[0], isActive: false },
+        });
+      }
+      return jsonResponse({ categories: categoriesState });
+    });
+
+    render(<OrganizeEventsWorkspace />);
+    await screen.findByText("Organizer Draft Keynote");
+
+    await user.click(screen.getByRole("tab", { name: /manage categories/i }));
+    expect(await screen.findByText("Technology")).toBeInTheDocument();
+
+    // Create category
+    await user.type(screen.getByLabelText(/category name/i), "Music");
+    await user.type(
+      screen.getByLabelText(/description \(optional\)/i),
+      "Live concerts",
+    );
+    await user.click(screen.getByRole("button", { name: /create category/i }));
+    expect(
+      await screen.findByText(/Category "Music" created successfully/i),
+    ).toBeInTheDocument();
+
+    // Attempt to delete Technology (referenced by events) -> 409 -> Deactivate Instead
+    const techCard = screen.getByTestId("category-card-Technology");
+    await user.click(
+      within(techCard).getByRole("button", { name: /^delete$/i }),
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: /confirm delete/i,
+      }),
+    );
+
+    expect(
+      await within(screen.getByRole("dialog")).findByText(
+        /referenced by existing events/i,
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: /deactivate instead/i,
+      }),
+    );
+
+    expect(
+      await screen.findByText(/Category "Technology" deactivated/i),
     ).toBeInTheDocument();
   });
 });

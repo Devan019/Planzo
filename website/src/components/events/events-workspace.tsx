@@ -10,10 +10,14 @@ import { EventSearchBar } from "@/components/events/event-search-bar";
 import {
   EventApiError,
   type EventSearchParams,
+  fetchEventCategories,
   fetchEvents,
   searchEvents,
 } from "@/lib/events/client";
-import type { SerializedEvent } from "@/lib/events/serialize";
+import type {
+  SerializedEvent,
+  SerializedEventCategory,
+} from "@/lib/events/serialize";
 import type { PaginationMeta } from "@/lib/events/validation";
 
 export interface EventsWorkspaceProps {
@@ -26,6 +30,7 @@ export function EventsWorkspace({ userRole }: EventsWorkspaceProps) {
   const isAdmin = userRole.trim().toLowerCase() === "admin";
 
   const [events, setEvents] = useState<SerializedEvent[]>([]);
+  const [categories, setCategories] = useState<SerializedEventCategory[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: 1,
     limit: DEFAULT_LIMIT,
@@ -79,28 +84,35 @@ export function EventsWorkspace({ userRole }: EventsWorkspaceProps) {
   useEffect(() => {
     let isCancelled = false;
 
-    async function fetchInitialEvents() {
-      try {
-        const result = await fetchEvents(1, DEFAULT_LIMIT);
-        if (isCancelled) return;
-        setEvents(result.events);
-        setPagination(result.pagination);
+    async function fetchInitialData() {
+      const [eventsResult, categoriesResult] = await Promise.allSettled([
+        fetchEvents(1, DEFAULT_LIMIT),
+        fetchEventCategories({ isActive: true }),
+      ]);
+
+      if (isCancelled) return;
+
+      if (categoriesResult.status === "fulfilled") {
+        setCategories(categoriesResult.value.categories);
+      }
+
+      if (eventsResult.status === "fulfilled") {
+        setEvents(eventsResult.value.events);
+        setPagination(eventsResult.value.pagination);
         setLoadError(null);
-      } catch (error: unknown) {
-        if (isCancelled) return;
+      } else {
+        const error = eventsResult.reason;
         if (error instanceof EventApiError) {
           setLoadError(error.message);
         } else {
           setLoadError("Unable to load events right now. Please try again.");
         }
-      } finally {
-        if (!isCancelled) {
-          setIsLoading(false);
-        }
       }
+
+      setIsLoading(false);
     }
 
-    void fetchInitialEvents();
+    void fetchInitialData();
 
     return () => {
       isCancelled = true;
@@ -170,8 +182,8 @@ export function EventsWorkspace({ userRole }: EventsWorkspaceProps) {
             Events
           </h1>
           <p className="mt-1.5 text-sm text-muted">
-            Browse upcoming published events, filter by title, dates, or ticket
-            price{isAdmin ? ", and manage event listings." : "."}
+            Browse upcoming published public events, filter by category, type,
+            venue, dates, or price{isAdmin ? ", and manage event listings." : "."}
           </p>
         </div>
 
@@ -195,6 +207,7 @@ export function EventsWorkspace({ userRole }: EventsWorkspaceProps) {
       </section>
 
       <EventSearchBar
+        categories={categories}
         onSearch={handleSearch}
         onReset={handleResetSearch}
         isLoading={isLoading}
@@ -301,6 +314,7 @@ export function EventsWorkspace({ userRole }: EventsWorkspaceProps) {
         <EventFormModal
           mode={formState.mode}
           initialEvent={formState.mode === "edit" ? formState.event : null}
+          categories={categories.length > 0 ? categories : undefined}
           onSuccess={handleFormSuccess}
           onCancel={() => setFormState({ open: false })}
         />

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" fill="none">
+  <rect width="1200" height="480" fill="#fbf3ee"/>
+  <rect x="0" y="0" width="1200" height="12" fill="#d97757"/>
+  <circle cx="1020" cy="360" r="210" fill="#d97757" fill-opacity="0.15"/>
+  <rect x="80" y="96" width="160" height="32" rx="16" fill="#292524"/>
+  <text x="160" y="117" fill="#faf9f6" font-family="monospace" font-size="14" font-weight="600" text-anchor="middle">WORKSHOP</text>
+  <text x="80" y="210" fill="#292524" font-family="Georgia, serif" font-size="48" font-weight="600">Hands-On Studio Session</text>
+  <text x="80" y="262" fill="#78716c" font-family="sans-serif" font-size="22">Interactive labs, peer feedback, and practical takeaways</text>
+</svg>

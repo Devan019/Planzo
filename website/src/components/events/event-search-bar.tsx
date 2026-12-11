@@ -2,9 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import type { EventSearchParams } from "@/lib/events/client";
+import { EVENT_TYPES, type EventType } from "@/lib/events/constants";
+import type { SerializedEventCategory } from "@/lib/events/serialize";
 import type { EventSortField, SortDirection } from "@/lib/events/validation";
 
 export interface EventSearchBarProps {
+  categories?: SerializedEventCategory[];
   onSearch: (filters: EventSearchParams) => void;
   onReset: () => void;
   isLoading?: boolean;
@@ -14,11 +17,15 @@ const INPUT_CLASS =
   "rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/15";
 
 export function EventSearchBar({
+  categories = [],
   onSearch,
   onReset,
   isLoading = false,
 }: EventSearchBarProps) {
   const [name, setName] = useState("");
+  const [category, setCategory] = useState("");
+  const [eventType, setEventType] = useState<EventType | "ALL">("ALL");
+  const [venue, setVenue] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [minPrice, setMinPrice] = useState("");
@@ -67,6 +74,9 @@ export function EventSearchBar({
 
     onSearch({
       ...(name.trim() ? { name: name.trim() } : {}),
+      ...(category.trim() ? { category: category.trim() } : {}),
+      ...(eventType !== "ALL" ? { eventType } : {}),
+      ...(venue.trim() ? { venue: venue.trim() } : {}),
       ...(startDate ? { startDate: new Date(startDate).toISOString() } : {}),
       ...(endDate ? { endDate: new Date(endDate).toISOString() } : {}),
       ...(minPrice.trim() ? { minPrice: minPrice.trim() } : {}),
@@ -78,6 +88,9 @@ export function EventSearchBar({
 
   function handleResetClick() {
     setName("");
+    setCategory("");
+    setEventType("ALL");
+    setVenue("");
     setStartDate("");
     setEndDate("");
     setMinPrice("");
@@ -125,10 +138,74 @@ export function EventSearchBar({
 
         <div className="flex flex-col gap-1.5">
           <label
+            htmlFor="search-event-category"
+            className="text-xs font-medium uppercase tracking-wider text-muted"
+          >
+            Category
+          </label>
+          <select
+            id="search-event-category"
+            name="category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className={INPUT_CLASS}
+          >
+            <option value="">All Categories</option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="search-event-type"
+            className="text-xs font-medium uppercase tracking-wider text-muted"
+          >
+            Event Type
+          </label>
+          <select
+            id="search-event-type"
+            name="eventType"
+            value={eventType}
+            onChange={(e) => setEventType(e.target.value as EventType | "ALL")}
+            className={INPUT_CLASS}
+          >
+            <option value="ALL">All Types</option>
+            {EVENT_TYPES.map((typeOption) => (
+              <option key={typeOption} value={typeOption}>
+                {typeOption}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1.5 sm:col-span-2">
+          <label
+            htmlFor="search-event-venue"
+            className="text-xs font-medium uppercase tracking-wider text-muted"
+          >
+            Venue / City
+          </label>
+          <input
+            id="search-event-venue"
+            name="venue"
+            type="text"
+            placeholder="Search by venue name, city, or country..."
+            value={venue}
+            onChange={(e) => setVenue(e.target.value)}
+            className={INPUT_CLASS}
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label
             htmlFor="search-min-price"
             className="text-xs font-medium uppercase tracking-wider text-muted"
           >
-            Min Price ($)
+            Min Price (₹)
           </label>
           <input
             id="search-min-price"
@@ -148,7 +225,7 @@ export function EventSearchBar({
             htmlFor="search-max-price"
             className="text-xs font-medium uppercase tracking-wider text-muted"
           >
-            Max Price ($)
+            Max Price (₹)
           </label>
           <input
             id="search-max-price"

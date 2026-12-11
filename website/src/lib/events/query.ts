@@ -8,12 +8,14 @@ import {
 import {
   buildPaginationMeta,
   escapeRegExp,
+  isObjectIdString,
   type EventSortField,
   type PaginationMeta,
   type SearchEventsQuery,
   type SortDirection,
 } from "@/lib/events/validation";
 import { Event } from "@/models/event";
+import { EventCategory } from "@/models/event-category";
 
 export interface EventListResult {
   events: SerializedEvent[];
@@ -21,28 +23,72 @@ export interface EventListResult {
 }
 
 /**
- * Builds the base filter restricting queries to upcoming PUBLISHED events.
+ * Builds the base filter restricting public queries to upcoming PUBLISHED and PUBLIC events.
  */
 export function buildUpcomingPublishedFilter(
   now: Date = new Date(),
 ): Record<string, unknown> {
   return {
     status: "PUBLISHED",
+    visibility: "PUBLIC",
     startDate: { $gte: now },
   };
 }
 
 /**
- * Builds a parameterized MongoDB filter for searching upcoming PUBLISHED events.
+ * Resolves a category query string (ObjectId or name substring) into matching category ObjectIds.
+ */
+export async function resolveCategoryFilterIds(
+  categoryFilter: string,
+): Promise<unknown[] | null> {
+  if (isObjectIdString(categoryFilter)) {
+    return [categoryFilter];
+  }
+
+  const matchingCategories = await EventCategory.find({
+    name: { $regex: escapeRegExp(categoryFilter), $options: "i" },
+  })
+    .select("_id")
+    .lean();
+
+  return matchingCategories.map((cat) => cat._id);
+}
+
+/**
+ * Builds a parameterized MongoDB filter for searching upcoming PUBLISHED PUBLIC events.
  */
 export function buildEventSearchFilter(
   query: Omit<SearchEventsQuery, "page" | "limit" | "sortBy" | "sortOrder">,
   now: Date = new Date(),
+  resolvedCategoryIds?: unknown[] | null,
 ): Record<string, unknown> {
   const filter = buildUpcomingPublishedFilter(now);
 
   if (query.name !== undefined) {
     filter.title = { $regex: escapeRegExp(query.name), $options: "i" };
+  }
+
+  if (query.category !== undefined) {
+    if (isObjectIdString(query.category)) {
+      filter.categoryId = query.category;
+    } else if (resolvedCategoryIds !== undefined && resolvedCategoryIds !== null) {
+      filter.categoryId = { $in: resolvedCategoryIds };
+    }
+  }
+
+  if (query.eventType !== undefined) {
+    filter.eventType = query.eventType;
+  }
+
+  if (query.venue !== undefined) {
+    const venueRegex = { $regex: escapeRegExp(query.venue), $options: "i" };
+    filter.$or = [
+      { venueName: venueRegex },
+      { venueAddress: venueRegex },
+      { city: venueRegex },
+      { state: venueRegex },
+      { country: venueRegex },
+    ];
   }
 
   const effectiveStartDate =
@@ -95,7 +141,12 @@ export async function fetchPaginatedEvents(options: {
   const sort: Record<string, SortOrder> = { [sortBy]: sortDirection };
 
   const [rawEvents, total] = await Promise.all([
-    Event.find(filter).sort(sort).skip(skip).limit(limit).lean(),
+    Event.find(filter)
+      .populate("categoryId", "name isActive")
+      .sort(sort)
+      .skip(skip)
+      .limit(limit)
+      .lean(),
     Event.countDocuments(filter),
   ]);
 

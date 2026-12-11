@@ -1,10 +1,17 @@
-import type { SerializedEvent } from "@/lib/events/serialize";
+import type {
+  EventStatus,
+  EventType,
+  EventVisibility,
+} from "@/lib/events/constants";
+import type {
+  SerializedEvent,
+  SerializedEventCategory,
+} from "@/lib/events/serialize";
 import type {
   EventSortField,
   PaginationMeta,
   SortDirection,
 } from "@/lib/events/validation";
-import type { EventStatus } from "@/lib/events/constants";
 
 export interface EventsListResponse {
   events: SerializedEvent[];
@@ -16,31 +23,84 @@ export interface EventMutationResponse {
   message?: string;
 }
 
+export interface CategoriesListResponse {
+  categories: SerializedEventCategory[];
+}
+
+export interface CategoryMutationResponse {
+  category: SerializedEventCategory;
+  message?: string;
+}
+
+export interface CreateCategoryPayload {
+  name: string;
+  description?: string;
+  isActive?: boolean;
+}
+
+export interface UpdateCategoryPayload {
+  name?: string;
+  description?: string;
+  isActive?: boolean;
+}
+
 export interface CreateEventPayload {
-  organizerId?: string;
+  categoryId: string;
   title: string;
   description: string;
+  eventType: EventType;
+  visibility?: EventVisibility;
   totalSpots: number;
   amount: number;
-  eventCode?: string;
+  currency?: string;
   startDate: string;
   endDate: string;
+  registrationStartDate: string;
+  registrationEndDate: string;
+  venueName?: string;
+  venueAddress?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  postalCode?: string;
+  onlineMeetingUrl?: string;
+  bannerImage?: string;
+  termsAndConditions?: string;
+  cancellationPolicy?: string;
 }
 
 export interface UpdateEventPayload {
+  categoryId?: string;
   title?: string;
   description?: string;
+  eventType?: EventType;
+  visibility?: EventVisibility;
   totalSpots?: number;
   availableSpots?: number;
   amount?: number;
-  eventCode?: string;
+  currency?: string;
   status?: EventStatus;
   startDate?: string;
   endDate?: string;
+  registrationStartDate?: string;
+  registrationEndDate?: string;
+  venueName?: string;
+  venueAddress?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  postalCode?: string;
+  onlineMeetingUrl?: string;
+  bannerImage?: string;
+  termsAndConditions?: string;
+  cancellationPolicy?: string;
 }
 
 export interface EventSearchParams {
   name?: string;
+  category?: string;
+  eventType?: EventType | "ALL";
+  venue?: string;
   startDate?: string;
   endDate?: string;
   minPrice?: string;
@@ -104,7 +164,7 @@ async function parseApiResponse<T>(
 }
 
 /**
- * Fetches upcoming published events via GET /api/events.
+ * Fetches upcoming published public events via GET /api/events.
  */
 export async function fetchEvents(
   page = 1,
@@ -122,6 +182,22 @@ export async function fetchEvents(
   return parseApiResponse<EventsListResponse>(
     response,
     "Unable to load events.",
+  );
+}
+
+/**
+ * Fetches a single event by ID via GET /api/events/:id.
+ */
+export async function fetchEventById(
+  id: string,
+): Promise<EventMutationResponse> {
+  const response = await fetch(`/api/events/${encodeURIComponent(id)}`, {
+    method: "GET",
+  });
+
+  return parseApiResponse<EventMutationResponse>(
+    response,
+    "Unable to load event details.",
   );
 }
 
@@ -155,7 +231,7 @@ export async function fetchOrganizeEvents(options?: {
 }
 
 /**
- * Searches upcoming published events via GET /api/events/search.
+ * Searches upcoming published public events via GET /api/events/search.
  */
 export async function searchEvents(
   filters: EventSearchParams,
@@ -163,6 +239,11 @@ export async function searchEvents(
   const params = new URLSearchParams();
 
   if (filters.name?.trim()) params.set("name", filters.name.trim());
+  if (filters.category?.trim()) params.set("category", filters.category.trim());
+  if (filters.eventType && filters.eventType !== "ALL") {
+    params.set("eventType", filters.eventType);
+  }
+  if (filters.venue?.trim()) params.set("venue", filters.venue.trim());
   if (filters.startDate?.trim()) {
     params.set("startDate", filters.startDate.trim());
   }
@@ -236,5 +317,87 @@ export async function deleteEvent(id: string): Promise<EventMutationResponse> {
   return parseApiResponse<EventMutationResponse>(
     response,
     "Unable to delete event.",
+  );
+}
+
+/**
+ * Fetches event categories via GET /api/event-categories.
+ */
+export async function fetchEventCategories(options?: {
+  isActive?: boolean | "all";
+}): Promise<CategoriesListResponse> {
+  const params = new URLSearchParams();
+  if (options?.isActive !== undefined) {
+    params.set("isActive", String(options.isActive));
+  }
+
+  const query = params.toString();
+  const response = await fetch(
+    `/api/event-categories${query ? `?${query}` : ""}`,
+    { method: "GET" },
+  );
+
+  return parseApiResponse<CategoriesListResponse>(
+    response,
+    "Unable to load event categories.",
+  );
+}
+
+/**
+ * Creates a new event category (Admin only) via POST /api/event-categories.
+ */
+export async function createEventCategory(
+  payload: CreateCategoryPayload,
+): Promise<CategoryMutationResponse> {
+  const response = await fetch("/api/event-categories", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  return parseApiResponse<CategoryMutationResponse>(
+    response,
+    "Unable to create event category.",
+  );
+}
+
+/**
+ * Updates or deactivates an event category (Admin only) via PUT /api/event-categories/:id.
+ */
+export async function updateEventCategory(
+  id: string,
+  payload: UpdateCategoryPayload,
+): Promise<CategoryMutationResponse> {
+  const response = await fetch(
+    `/api/event-categories/${encodeURIComponent(id)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  return parseApiResponse<CategoryMutationResponse>(
+    response,
+    "Unable to update event category.",
+  );
+}
+
+/**
+ * Deletes an unreferenced event category (Admin only) via DELETE /api/event-categories/:id.
+ */
+export async function deleteEventCategory(
+  id: string,
+): Promise<CategoryMutationResponse> {
+  const response = await fetch(
+    `/api/event-categories/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+    },
+  );
+
+  return parseApiResponse<CategoryMutationResponse>(
+    response,
+    "Unable to delete event category.",
   );
 }

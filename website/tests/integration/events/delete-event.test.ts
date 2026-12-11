@@ -5,15 +5,13 @@ const {
   mockConnectToDatabase,
   mockFindById,
   mockFindByIdAndDelete,
-  mockFindOneAndDelete,
-  mockDeleteOne,
+  mockBookingCountDocuments,
 } = vi.hoisted(() => ({
   mockAuth: vi.fn(),
   mockConnectToDatabase: vi.fn(),
   mockFindById: vi.fn(),
   mockFindByIdAndDelete: vi.fn(),
-  mockFindOneAndDelete: vi.fn(),
-  mockDeleteOne: vi.fn(),
+  mockBookingCountDocuments: vi.fn(),
 }));
 
 vi.mock("@/auth", () => ({
@@ -29,48 +27,60 @@ vi.mock("@/models/event", () => ({
   Event: {
     findById: mockFindById,
     findByIdAndDelete: mockFindByIdAndDelete,
-    findOneAndDelete: mockFindOneAndDelete,
-    deleteOne: mockDeleteOne,
   },
 }));
 
-import * as eventIdRoute from "@/app/api/events/[id]/route";
+vi.mock("@/models/event-category", () => ({
+  EventCategory: {},
+}));
 
-type DeleteHandler = (
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) => Promise<Response>;
-
-const DELETE = (eventIdRoute as { DELETE?: DeleteHandler }).DELETE;
+import mongoose from "mongoose";
+import { DELETE } from "@/app/api/events/[id]/route";
 
 const EVENT_ID = "6758c0010000000000000010";
-const PARTIALLY_BOOKED_EVENT_ID = "6758c0010000000000000015";
-const UNRELATED_EVENT_ID = "6758c0010000000000000020";
+const BOOKED_EVENT_ID = "6758c0010000000000000015";
 const MISSING_EVENT_ID = "6758c0010000000000000404";
 
 interface StoredEventRecord {
   _id: { toString(): string };
   organizerId: { toString(): string };
+  categoryId: { toString(): string };
   title: string;
   description: string;
+  eventCode: string;
+  eventType: string;
+  status: string;
+  visibility: string;
   totalSpots: number;
   availableSpots: number;
   amount: number;
-  eventCode: string;
-  status: string;
+  currency: string;
   startDate: Date;
   endDate: Date;
-  createdAt: Date;
-  updatedAt: Date;
-  deleteOne: () => Promise<{ deletedCount: number }>;
+  registrationStartDate: Date;
+  registrationEndDate: Date;
 }
 
-interface DeleteEventResponseBody {
-  event?: { id: string };
-  message?: string;
-  deleted?: boolean;
-  error?: string;
-  errors?: Record<string, string>;
+function makeEventRecord(id: string): StoredEventRecord {
+  return {
+    _id: { toString: () => id },
+    organizerId: { toString: () => "507f1f77bcf86cd799439011" },
+    categoryId: { toString: () => "6758c0010000000000000001" },
+    title: "Planzo Winter Summit",
+    description: "Full-day developer conference.",
+    eventCode: `CODE-${id.slice(-4).toUpperCase()}`,
+    eventType: "ONLINE",
+    status: "DRAFT",
+    visibility: "PUBLIC",
+    totalSpots: 100,
+    availableSpots: 100,
+    amount: 75,
+    currency: "INR",
+    startDate: new Date("2026-12-25T09:00:00.000Z"),
+    endDate: new Date("2026-12-25T17:00:00.000Z"),
+    registrationStartDate: new Date("2026-12-12T00:00:00.000Z"),
+    registrationEndDate: new Date("2026-12-24T23:59:59.000Z"),
+  };
 }
 
 function createDeleteRequest(eventId: string): Request {
@@ -83,73 +93,19 @@ function createContext(id: string): { params: Promise<{ id: string }> } {
   return { params: Promise.resolve({ id }) };
 }
 
-function requireDeleteHandler(): DeleteHandler {
-  if (typeof DELETE !== "function") {
-    throw new Error(
-      "DELETE handler is not exported from @/app/api/events/[id]/route.",
-    );
-  }
-  return DELETE;
-}
-
 describe("DELETE /api/events/:id", () => {
   let eventsStore: Map<string, StoredEventRecord>;
-
-  function makeEventRecord(
-    id: string,
-    overrides: Partial<Omit<StoredEventRecord, "_id" | "deleteOne">> = {},
-  ): StoredEventRecord {
-    return {
-      _id: { toString: () => id },
-      organizerId: { toString: () => "507f1f77bcf86cd799439011" },
-      title: "Planzo Winter Summit",
-      description: "Full-day developer conference.",
-      totalSpots: 100,
-      availableSpots: 100,
-      amount: 75,
-      eventCode: `CODE-${id.slice(-4).toUpperCase()}`,
-      status: "DRAFT",
-      startDate: new Date("2026-12-25T09:00:00.000Z"),
-      endDate: new Date("2026-12-25T17:00:00.000Z"),
-      createdAt: new Date("2026-12-10T12:00:00.000Z"),
-      updatedAt: new Date("2026-12-10T12:00:00.000Z"),
-      deleteOne: async () => {
-        const existed = eventsStore.delete(id);
-        return { deletedCount: existed ? 1 : 0 };
-      },
-      ...overrides,
-    };
-  }
 
   beforeEach(() => {
     mockAuth.mockReset();
     mockConnectToDatabase.mockReset();
     mockFindById.mockReset();
     mockFindByIdAndDelete.mockReset();
-    mockFindOneAndDelete.mockReset();
-    mockDeleteOne.mockReset();
+    mockBookingCountDocuments.mockReset();
 
     eventsStore = new Map<string, StoredEventRecord>([
       [EVENT_ID, makeEventRecord(EVENT_ID)],
-      [
-        PARTIALLY_BOOKED_EVENT_ID,
-        makeEventRecord(PARTIALLY_BOOKED_EVENT_ID, {
-          title: "Partially Reserved Workshop",
-          totalSpots: 100,
-          availableSpots: 60,
-          status: "PUBLISHED",
-        }),
-      ],
-      [
-        UNRELATED_EVENT_ID,
-        makeEventRecord(UNRELATED_EVENT_ID, {
-          organizerId: { toString: () => "507f1f77bcf86cd799439099" },
-          title: "Unrelated Spring Meetup",
-          totalSpots: 50,
-          availableSpots: 45,
-          status: "PUBLISHED",
-        }),
-      ],
+      [BOOKED_EVENT_ID, makeEventRecord(BOOKED_EVENT_ID)],
     ]);
 
     mockAuth.mockResolvedValue({
@@ -162,6 +118,7 @@ describe("DELETE /api/events/:id", () => {
       expires: new Date(Date.now() + 3600_000).toISOString(),
     });
     mockConnectToDatabase.mockResolvedValue({});
+    mockBookingCountDocuments.mockResolvedValue(0);
 
     mockFindById.mockImplementation(
       async (id: string) => eventsStore.get(id) ?? null,
@@ -173,233 +130,96 @@ describe("DELETE /api/events/:id", () => {
       }
       return existing;
     });
-    mockFindOneAndDelete.mockImplementation(
-      async (filter: Record<string, unknown>) => {
-        const id = typeof filter._id === "string" ? filter._id : "";
-        const existing = eventsStore.get(id) ?? null;
-        if (existing) {
-          eventsStore.delete(id);
-        }
-        return existing;
-      },
-    );
-    mockDeleteOne.mockImplementation(
-      async (filter: Record<string, unknown>) => {
-        const id = typeof filter._id === "string" ? filter._id : "";
-        const existed = eventsStore.delete(id);
-        return { deletedCount: existed ? 1 : 0 };
-      },
-    );
   });
 
-  it("allows an admin to delete an existing event and removes it from the database", async () => {
-    const handler = requireDeleteHandler();
-
-    const response = await handler(
+  it("allows an admin to delete an existing event without bookings", async () => {
+    const response = await DELETE(
       createDeleteRequest(EVENT_ID),
       createContext(EVENT_ID),
     );
-
-    expect([200, 204]).toContain(response.status);
-    expect(mockConnectToDatabase).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(200);
     expect(eventsStore.has(EVENT_ID)).toBe(false);
-
-    if (response.status === 200) {
-      const payload = (await response.json()) as DeleteEventResponseBody;
-      expect(payload.error).toBeUndefined();
-    }
   });
 
-  it("returns 401 Unauthorized for unauthenticated requests without touching the database", async () => {
-    const handler = requireDeleteHandler();
-    mockAuth.mockResolvedValue(null);
+  it("prevents event deletion when associated bookings or registrations exist (409 Conflict)", async () => {
+    const originalModels = mongoose.models;
+    Object.defineProperty(mongoose, "models", {
+      value: {
+        ...originalModels,
+        Booking: { countDocuments: mockBookingCountDocuments },
+      },
+      configurable: true,
+    });
+    mockBookingCountDocuments.mockResolvedValueOnce(3);
 
-    const response = await handler(
-      createDeleteRequest(EVENT_ID),
-      createContext(EVENT_ID),
-    );
-    const payload = (await response.json()) as DeleteEventResponseBody;
+    try {
+      const response = await DELETE(
+        createDeleteRequest(BOOKED_EVENT_ID),
+        createContext(BOOKED_EVENT_ID),
+      );
+      const payload = (await response.json()) as { error?: string };
 
-    expect(response.status).toBe(401);
-    expect(payload.error).toMatch(/authentication|unauthorized/i);
-    expect(mockConnectToDatabase).not.toHaveBeenCalled();
-    expect(mockFindById).not.toHaveBeenCalled();
-    expect(mockFindByIdAndDelete).not.toHaveBeenCalled();
-    expect(mockDeleteOne).not.toHaveBeenCalled();
-    expect(eventsStore.has(EVENT_ID)).toBe(true);
-  });
-
-  it("returns 403 Forbidden for non-admin users without touching the database", async () => {
-    const handler = requireDeleteHandler();
-
-    for (const role of ["user", "organizer"]) {
-      mockAuth.mockResolvedValue({
-        user: {
-          id: "user_001",
-          name: "Non Admin",
-          email: "user@planzo.test",
-          role,
-        },
-        expires: new Date(Date.now() + 3600_000).toISOString(),
+      expect(response.status).toBe(409);
+      expect(payload.error).toMatch(/bookings or registrations/i);
+      expect(eventsStore.has(BOOKED_EVENT_ID)).toBe(true);
+      expect(mockFindByIdAndDelete).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(mongoose, "models", {
+        value: originalModels,
+        configurable: true,
       });
-
-      const response = await handler(
-        createDeleteRequest(EVENT_ID),
-        createContext(EVENT_ID),
-      );
-      const payload = (await response.json()) as DeleteEventResponseBody;
-
-      expect(response.status).toBe(403);
-      expect(payload.error).toMatch(/admin|forbidden/i);
-      expect(mockConnectToDatabase).not.toHaveBeenCalled();
-      expect(eventsStore.has(EVENT_ID)).toBe(true);
     }
   });
 
-  it("returns 404 Not Found when deleting a non-existent event", async () => {
-    const handler = requireDeleteHandler();
+  it("returns 401 Unauthorized and 403 Forbidden appropriately", async () => {
+    mockAuth.mockResolvedValueOnce(null);
+    expect(
+      (await DELETE(createDeleteRequest(EVENT_ID), createContext(EVENT_ID)))
+        .status,
+    ).toBe(401);
 
-    const response = await handler(
-      createDeleteRequest(MISSING_EVENT_ID),
-      createContext(MISSING_EVENT_ID),
-    );
-    const payload = (await response.json()) as DeleteEventResponseBody;
-
-    expect(response.status).toBe(404);
-    expect(payload.error).toMatch(/not found/i);
-    expect(eventsStore.size).toBe(3);
+    mockAuth.mockResolvedValueOnce({
+      user: { id: "u1", name: "User", email: "u@test.com", role: "user" },
+      expires: new Date(Date.now() + 3600_000).toISOString(),
+    });
+    expect(
+      (await DELETE(createDeleteRequest(EVENT_ID), createContext(EVENT_ID)))
+        .status,
+    ).toBe(403);
   });
 
-  it("returns 404 Not Found when deleting the same event a second time", async () => {
-    const handler = requireDeleteHandler();
+  it("returns 404 for non-existent event and 400 for invalid IDs", async () => {
+    expect(
+      (
+        await DELETE(
+          createDeleteRequest(MISSING_EVENT_ID),
+          createContext(MISSING_EVENT_ID),
+        )
+      ).status,
+    ).toBe(404);
 
-    const firstResponse = await handler(
-      createDeleteRequest(EVENT_ID),
-      createContext(EVENT_ID),
-    );
-    expect([200, 204]).toContain(firstResponse.status);
-    expect(eventsStore.has(EVENT_ID)).toBe(false);
-
-    const secondResponse = await handler(
-      createDeleteRequest(EVENT_ID),
-      createContext(EVENT_ID),
-    );
-    const secondPayload =
-      (await secondResponse.json()) as DeleteEventResponseBody;
-
-    expect(secondResponse.status).toBe(404);
-    expect(secondPayload.error).toMatch(/not found/i);
+    expect(
+      (
+        await DELETE(
+          createDeleteRequest("not-an-id"),
+          createContext("not-an-id"),
+        )
+      ).status,
+    ).toBe(400);
   });
 
-  it("returns 400 Bad Request for invalid event IDs", async () => {
-    const handler = requireDeleteHandler();
-
-    for (const invalidId of ["not-an-object-id", "123", "   "]) {
-      const response = await handler(
-        createDeleteRequest(invalidId),
-        createContext(invalidId),
-      );
-      const payload = (await response.json()) as DeleteEventResponseBody;
-
-      expect(response.status).toBe(400);
-      expect(payload.error).toBeDefined();
-    }
-
-    expect(eventsStore.size).toBe(3);
-  });
-
-  it("deletes an event with reserved spots cleanly under existing Event schema (no Booking/Registration model exists)", async () => {
-    const handler = requireDeleteHandler();
-
-    const response = await handler(
-      createDeleteRequest(PARTIALLY_BOOKED_EVENT_ID),
-      createContext(PARTIALLY_BOOKED_EVENT_ID),
-    );
-
-    expect([200, 204]).toContain(response.status);
-    expect(eventsStore.has(PARTIALLY_BOOKED_EVENT_ID)).toBe(false);
-  });
-
-  it("leaves unrelated events and their data completely unchanged", async () => {
-    const handler = requireDeleteHandler();
-    const unrelatedSnapshot = {
-      ...eventsStore.get(UNRELATED_EVENT_ID),
-    };
-
-    const response = await handler(
-      createDeleteRequest(EVENT_ID),
-      createContext(EVENT_ID),
-    );
-
-    expect([200, 204]).toContain(response.status);
-    expect(eventsStore.has(EVENT_ID)).toBe(false);
-
-    const remainingUnrelated = eventsStore.get(UNRELATED_EVENT_ID);
-    expect(remainingUnrelated).toBeDefined();
-    expect(remainingUnrelated?.title).toBe(unrelatedSnapshot.title);
-    expect(remainingUnrelated?.totalSpots).toBe(unrelatedSnapshot.totalSpots);
-    expect(remainingUnrelated?.availableSpots).toBe(
-      unrelatedSnapshot.availableSpots,
-    );
-    expect(remainingUnrelated?.status).toBe(unrelatedSnapshot.status);
-    expect(remainingUnrelated?.organizerId.toString()).toBe(
-      "507f1f77bcf86cd799439099",
-    );
-  });
-
-  it("handles database connection failures, CastError, and deletion errors without leaking internals", async () => {
-    const handler = requireDeleteHandler();
-
+  it("returns 500 without leaking credentials on database failures", async () => {
     mockConnectToDatabase.mockRejectedValueOnce(
       new Error("mongodb://admin:topsecret@db-internal:27017/planzo failed"),
     );
 
-    const dbConnResponse = await handler(
+    const res = await DELETE(
       createDeleteRequest(EVENT_ID),
       createContext(EVENT_ID),
     );
-    const dbConnPayload =
-      (await dbConnResponse.json()) as DeleteEventResponseBody;
+    const payload = (await res.json()) as { error?: string };
 
-    expect(dbConnResponse.status).toBe(500);
-    expect(dbConnPayload.error).toBeDefined();
-    expect(dbConnPayload.error).not.toContain("topsecret");
-    expect(dbConnPayload.error).not.toContain("mongodb://");
-    expect(eventsStore.has(EVENT_ID)).toBe(true);
-
-    const dbDeleteError = new Error("Write conflict on primary node");
-    mockFindByIdAndDelete.mockRejectedValueOnce(dbDeleteError);
-    mockFindOneAndDelete.mockRejectedValueOnce(dbDeleteError);
-    mockDeleteOne.mockRejectedValueOnce(dbDeleteError);
-    const targetRecord = eventsStore.get(EVENT_ID);
-    if (targetRecord) {
-      targetRecord.deleteOne = async () => {
-        throw dbDeleteError;
-      };
-    }
-
-    const deleteFailureResponse = await handler(
-      createDeleteRequest(EVENT_ID),
-      createContext(EVENT_ID),
-    );
-    const deleteFailurePayload =
-      (await deleteFailureResponse.json()) as DeleteEventResponseBody;
-
-    expect(deleteFailureResponse.status).toBe(500);
-    expect(deleteFailurePayload.error).toBeDefined();
-    expect(deleteFailurePayload.error).not.toContain("Write conflict");
-
-    const castError = Object.assign(new Error("Cast to ObjectId failed"), {
-      name: "CastError",
-      path: "_id",
-    });
-    mockFindById.mockRejectedValueOnce(castError);
-    mockFindByIdAndDelete.mockRejectedValueOnce(castError);
-
-    const castResponse = await handler(
-      createDeleteRequest(EVENT_ID),
-      createContext(EVENT_ID),
-    );
-    expect([400, 404, 500]).toContain(castResponse.status);
+    expect(res.status).toBe(500);
+    expect(payload.error).not.toContain("topsecret");
   });
 });

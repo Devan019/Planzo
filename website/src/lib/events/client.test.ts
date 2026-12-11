@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createEvent,
+  createEventCategory,
   deleteEvent,
+  deleteEventCategory,
   EventApiError,
+  fetchEventCategories,
   fetchEvents,
   fetchOrganizeEvents,
   searchEvents,
   updateEvent,
+  updateEventCategory,
 } from "@/lib/events/client";
 
 describe("events API client", () => {
@@ -77,7 +81,7 @@ describe("events API client", () => {
     expect(result.events).toEqual([]);
   });
 
-  it("calls GET /api/events/search with encoded filters and sorting", async () => {
+  it("calls GET /api/events/search with category, eventType, venue, and sorting", async () => {
     vi.mocked(globalThis.fetch).mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -97,6 +101,9 @@ describe("events API client", () => {
 
     await searchEvents({
       name: "  Tech Summit  ",
+      category: "6758c0010000000000000001",
+      eventType: "HYBRID",
+      venue: "Bengaluru",
       minPrice: "10",
       maxPrice: "100",
       sortBy: "amount",
@@ -106,8 +113,64 @@ describe("events API client", () => {
     });
 
     expect(globalThis.fetch).toHaveBeenCalledWith(
-      "/api/events/search?name=Tech+Summit&minPrice=10&maxPrice=100&sortBy=amount&sortOrder=desc&page=1&limit=10",
+      "/api/events/search?name=Tech+Summit&category=6758c0010000000000000001&eventType=HYBRID&venue=Bengaluru&minPrice=10&maxPrice=100&sortBy=amount&sortOrder=desc&page=1&limit=10",
       { method: "GET" },
+    );
+  });
+
+  it("supports EventCategory API client CRUD calls", async () => {
+    vi.mocked(globalThis.fetch)
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ categories: [] }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            category: { id: "cat_1", name: "Tech", isActive: true },
+          }),
+          { status: 201 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            category: { id: "cat_1", name: "Tech", isActive: false },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            message: "Deleted",
+            category: { id: "cat_1", name: "Tech", isActive: false },
+          }),
+          { status: 200 },
+        ),
+      );
+
+    await fetchEventCategories({ isActive: true });
+    expect(globalThis.fetch).toHaveBeenLastCalledWith(
+      "/api/event-categories?isActive=true",
+      { method: "GET" },
+    );
+
+    await createEventCategory({ name: "Tech" });
+    expect(globalThis.fetch).toHaveBeenLastCalledWith(
+      "/api/event-categories",
+      expect.objectContaining({ method: "POST" }),
+    );
+
+    await updateEventCategory("cat_1", { isActive: false });
+    expect(globalThis.fetch).toHaveBeenLastCalledWith(
+      "/api/event-categories/cat_1",
+      expect.objectContaining({ method: "PUT" }),
+    );
+
+    await deleteEventCategory("cat_1");
+    expect(globalThis.fetch).toHaveBeenLastCalledWith(
+      "/api/event-categories/cat_1",
+      { method: "DELETE" },
     );
   });
 
@@ -116,7 +179,7 @@ describe("events API client", () => {
       new Response(
         JSON.stringify({
           error: "Validation failed.",
-          errors: { eventCode: "Event code is required." },
+          errors: { categoryId: "Category is required." },
         }),
         { status: 400 },
       ),
@@ -124,20 +187,23 @@ describe("events API client", () => {
 
     await expect(
       createEvent({
-        organizerId: "507f1f77bcf86cd799439011",
+        categoryId: "",
         title: "Test",
         description: "Desc",
+        eventType: "ONLINE",
         totalSpots: 10,
         amount: 0,
-        eventCode: "",
         startDate: "2026-12-25T09:00:00.000Z",
         endDate: "2026-12-25T17:00:00.000Z",
+        registrationStartDate: "2026-12-12T00:00:00.000Z",
+        registrationEndDate: "2026-12-24T23:59:59.000Z",
+        onlineMeetingUrl: "https://meet.planzo.test/room",
       }),
     ).rejects.toMatchObject({
       name: "EventApiError",
       message: "Validation failed.",
       status: 400,
-      fieldErrors: { eventCode: "Event code is required." },
+      fieldErrors: { categoryId: "Category is required." },
     });
 
     vi.mocked(globalThis.fetch).mockResolvedValue(

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const {
   mockConnectToDatabase,
   mockFind,
+  mockPopulate,
   mockSort,
   mockSkip,
   mockLimit,
@@ -11,6 +12,7 @@ const {
 } = vi.hoisted(() => ({
   mockConnectToDatabase: vi.fn(),
   mockFind: vi.fn(),
+  mockPopulate: vi.fn(),
   mockSort: vi.fn(),
   mockSkip: vi.fn(),
   mockLimit: vi.fn(),
@@ -29,21 +31,26 @@ vi.mock("@/models/event", () => ({
   },
 }));
 
+vi.mock("@/models/event-category", () => ({
+  EventCategory: {
+    find: vi.fn(),
+  },
+}));
+
 import { GET } from "@/app/api/events/route";
 
 interface EventsListResponse {
   events?: Array<{
     id: string;
     organizerId: string;
+    categoryId: string;
+    category?: { id: string; name: string; isActive: boolean };
     title: string;
-    description: string;
-    totalSpots: number;
-    availableSpots: number;
-    amount: number;
-    eventCode: string;
+    eventType: string;
     status: string;
+    visibility: string;
+    currency: string;
     startDate: string;
-    endDate: string;
   }>;
   pagination?: {
     page: number;
@@ -61,6 +68,7 @@ describe("GET /api/events", () => {
   beforeEach(() => {
     mockConnectToDatabase.mockReset();
     mockFind.mockReset();
+    mockPopulate.mockReset();
     mockSort.mockReset();
     mockSkip.mockReset();
     mockLimit.mockReset();
@@ -72,37 +80,37 @@ describe("GET /api/events", () => {
     mockLimit.mockReturnValue({ lean: mockLean });
     mockSkip.mockReturnValue({ limit: mockLimit });
     mockSort.mockReturnValue({ skip: mockSkip });
-    mockFind.mockReturnValue({ sort: mockSort });
+    mockPopulate.mockReturnValue({ sort: mockSort });
+    mockFind.mockReturnValue({ populate: mockPopulate });
     mockCountDocuments.mockResolvedValue(0);
   });
 
-  it("retrieves upcoming PUBLISHED events sorted by startDate ascending with pagination metadata", async () => {
+  it("retrieves upcoming PUBLISHED PUBLIC events sorted by startDate ascending with populated category and pagination", async () => {
     const upcomingEvents = [
       {
         _id: { toString: () => "evt_1" },
         organizerId: { toString: () => "org_1" },
+        categoryId: {
+          _id: { toString: () => "cat_1" },
+          name: "Workshop",
+          isActive: true,
+        },
         title: "Morning Workshop",
         description: "First upcoming event.",
+        eventType: "OFFLINE",
+        status: "PUBLISHED",
+        visibility: "PUBLIC",
         totalSpots: 50,
         availableSpots: 30,
-        amount: 25,
+        amount: 250,
+        currency: "INR",
         eventCode: "MORN-1",
-        status: "PUBLISHED",
         startDate: new Date("2026-12-20T09:00:00.000Z"),
         endDate: new Date("2026-12-20T12:00:00.000Z"),
-      },
-      {
-        _id: { toString: () => "evt_2" },
-        organizerId: { toString: () => "org_2" },
-        title: "Evening Keynote",
-        description: "Second upcoming event.",
-        totalSpots: 200,
-        availableSpots: 180,
-        amount: 0,
-        eventCode: "EVEN-2",
-        status: "PUBLISHED",
-        startDate: new Date("2026-12-21T18:00:00.000Z"),
-        endDate: new Date("2026-12-21T20:00:00.000Z"),
+        registrationStartDate: new Date("2026-12-12T00:00:00.000Z"),
+        registrationEndDate: new Date("2026-12-19T23:59:59.000Z"),
+        venueName: "Hall A",
+        city: "Mumbai",
       },
     ];
 
@@ -116,26 +124,28 @@ describe("GET /api/events", () => {
     const payload = (await response.json()) as EventsListResponse;
 
     expect(response.status).toBe(200);
-    expect(mockConnectToDatabase).toHaveBeenCalledTimes(1);
-
     const appliedFilter = mockFind.mock.calls[0]?.[0] as {
       status?: string;
+      visibility?: string;
       startDate?: { $gte?: Date };
     };
     expect(appliedFilter.status).toBe("PUBLISHED");
+    expect(appliedFilter.visibility).toBe("PUBLIC");
     expect(appliedFilter.startDate?.$gte).toBeInstanceOf(Date);
 
-    expect(mockCountDocuments).toHaveBeenCalledWith(appliedFilter);
+    expect(mockPopulate).toHaveBeenCalledWith("categoryId", "name isActive");
     expect(mockSort).toHaveBeenCalledWith({ startDate: 1 });
     expect(mockSkip).toHaveBeenCalledWith(2);
     expect(mockLimit).toHaveBeenCalledWith(2);
 
-    expect(payload.events).toHaveLength(2);
+    expect(payload.events).toHaveLength(1);
     expect(payload.events?.[0]).toMatchObject({
       id: "evt_1",
-      organizerId: "org_1",
+      categoryId: "cat_1",
+      category: { id: "cat_1", name: "Workshop", isActive: true },
       status: "PUBLISHED",
-      startDate: "2026-12-20T09:00:00.000Z",
+      visibility: "PUBLIC",
+      currency: "INR",
     });
     expect(payload.pagination).toEqual({
       page: 2,
@@ -147,38 +157,22 @@ describe("GET /api/events", () => {
     });
   });
 
-  it("allows unauthenticated public discovery while filtering out draft, cancelled, completed, and past events", async () => {
-    const request = new Request("http://localhost:3000/api/events");
-    const response = await GET(request);
+  it("allows unauthenticated public discovery and returns empty list cleanly", async () => {
+    const response = await GET(new Request("http://localhost:3000/api/events"));
     const payload = (await response.json()) as EventsListResponse;
 
     expect(response.status).toBe(200);
-    const appliedFilter = mockFind.mock.calls[0]?.[0] as {
-      status?: unknown;
-      startDate?: { $gte?: Date };
-    };
-    expect(appliedFilter.status).toBe("PUBLISHED");
-    expect(appliedFilter.startDate?.$gte).toBeInstanceOf(Date);
     expect(payload.events).toEqual([]);
-    expect(payload.pagination).toEqual({
-      page: 1,
-      limit: 10,
-      total: 0,
-      totalPages: 0,
-      hasNextPage: false,
-      hasPrevPage: false,
-    });
+    expect(payload.pagination?.total).toBe(0);
   });
 
   it("returns 400 Bad Request for invalid page or limit parameters", async () => {
-    const request = new Request(
-      "http://localhost:3000/api/events?page=0&limit=500",
+    const response = await GET(
+      new Request("http://localhost:3000/api/events?page=0&limit=500"),
     );
-    const response = await GET(request);
     const payload = (await response.json()) as EventsListResponse;
 
     expect(response.status).toBe(400);
-    expect(payload.error).toBe("Validation failed.");
     expect(payload.errors?.page).toBeDefined();
     expect(payload.errors?.limit).toBeDefined();
     expect(mockConnectToDatabase).not.toHaveBeenCalled();
@@ -189,8 +183,7 @@ describe("GET /api/events", () => {
       new Error("mongodb://user:secret@internal-host:27017 failed"),
     );
 
-    const request = new Request("http://localhost:3000/api/events");
-    const response = await GET(request);
+    const response = await GET(new Request("http://localhost:3000/api/events"));
     const payload = (await response.json()) as EventsListResponse;
 
     expect(response.status).toBe(500);

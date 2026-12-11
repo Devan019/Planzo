@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" fill="none">
+  <rect width="1200" height="480" fill="#292524"/>
+  <circle cx="980" cy="120" r="220" fill="#d97757" fill-opacity="0.22"/>
+  <circle cx="200" cy="400" r="180" fill="#d97757" fill-opacity="0.14"/>
+  <rect x="80" y="96" width="140" height="32" rx="16" fill="#d97757"/>
+  <text x="150" y="117" fill="#ffffff" font-family="monospace" font-size="14" font-weight="600" text-anchor="middle">PLANZO</text>
+  <text x="80" y="210" fill="#faf9f6" font-family="Georgia, serif" font-size="48" font-weight="600">Technology &amp; Cloud Summit</text>
+  <text x="80" y="262" fill="#d6d3d1" font-family="sans-serif" font-size="22">Keynotes, architecture deep dives, and live engineering tracks</text>
+</svg>

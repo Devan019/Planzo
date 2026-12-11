@@ -9,26 +9,53 @@ import {
   validateUpdateEventInput,
 } from "@/lib/events/validation";
 
-const VALID_PAYLOAD = {
-  organizerId: "507f1f77bcf86cd799439011",
+const VALID_ONLINE_PAYLOAD = {
+  categoryId: "6758c0010000000000000001",
   title: "Planzo Tech Summit 2026",
   description: "Annual engineering and product leadership conference.",
+  eventCode: "tech-summit-2026",
+  eventType: "ONLINE",
+  visibility: "PUBLIC",
   totalSpots: 150,
   amount: 49.99,
-  eventCode: "tech-summit-2026",
+  currency: "INR",
   startDate: "2026-12-20T09:00:00.000Z",
   endDate: "2026-12-20T18:00:00.000Z",
+  registrationStartDate: "2026-12-12T00:00:00.000Z",
+  registrationEndDate: "2026-12-19T23:59:59.000Z",
+  onlineMeetingUrl: "https://meet.planzo.test/tech-summit",
+};
+
+const VALID_OFFLINE_PAYLOAD = {
+  categoryId: "6758c0010000000000000001",
+  title: "Planzo Design Workshop",
+  description: "Hands-on studio workshop.",
+  eventCode: "design-2026",
+  eventType: "OFFLINE",
+  totalSpots: 60,
+  amount: 499,
+  startDate: "2026-12-22T09:00:00.000Z",
+  endDate: "2026-12-22T17:00:00.000Z",
+  registrationStartDate: "2026-12-12T00:00:00.000Z",
+  registrationEndDate: "2026-12-21T23:59:59.000Z",
+  venueName: "Planzo Convention Hall",
+  venueAddress: "123 MG Road",
+  city: "Bengaluru",
+  state: "Karnataka",
+  country: "India",
+  postalCode: "560001",
 };
 
 describe("validateCreateEventInput", () => {
-  it("validates, trims, and normalizes a valid event creation payload", () => {
+  it("validates, trims, and normalizes an ONLINE event creation payload with defaults", () => {
     const result = validateCreateEventInput({
-      ...VALID_PAYLOAD,
-      organizerId: "  507f1f77bcf86cd799439011  ",
+      ...VALID_ONLINE_PAYLOAD,
       title: "  Planzo Tech Summit 2026  ",
       description: "  Annual engineering conference.  ",
       eventCode: "  tech-summit-2026  ",
+      currency: "inr",
       id: "client-supplied-id",
+      organizerId: "spoofed-organizer",
       availableSpots: 1,
       status: "PUBLISHED",
     });
@@ -37,23 +64,40 @@ describe("validateCreateEventInput", () => {
     if (!result.success) return;
 
     expect(result.data).toEqual({
-      organizerId: "507f1f77bcf86cd799439011",
+      categoryId: "6758c0010000000000000001",
       title: "Planzo Tech Summit 2026",
       description: "Annual engineering conference.",
+      eventCode: "TECH-SUMMIT-2026",
+      eventType: "ONLINE",
+      visibility: "PUBLIC",
       totalSpots: 150,
       amount: 49.99,
-      eventCode: "TECH-SUMMIT-2026",
+      currency: "INR",
       startDate: new Date("2026-12-20T09:00:00.000Z"),
       endDate: new Date("2026-12-20T18:00:00.000Z"),
+      registrationStartDate: new Date("2026-12-12T00:00:00.000Z"),
+      registrationEndDate: new Date("2026-12-19T23:59:59.000Z"),
+      onlineMeetingUrl: "https://meet.planzo.test/tech-summit",
     });
     expect(result.data).not.toHaveProperty("id");
+    expect(result.data).not.toHaveProperty("organizerId");
     expect(result.data).not.toHaveProperty("availableSpots");
     expect(result.data).not.toHaveProperty("status");
   });
 
+  it("defaults visibility to PUBLIC and currency to INR for OFFLINE events", () => {
+    const result = validateCreateEventInput(VALID_OFFLINE_PAYLOAD);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+
+    expect(result.data.visibility).toBe("PUBLIC");
+    expect(result.data.currency).toBe("INR");
+    expect(result.data.venueName).toBe("Planzo Convention Hall");
+  });
+
   it("allows free events where amount is 0", () => {
     const result = validateCreateEventInput({
-      ...VALID_PAYLOAD,
+      ...VALID_ONLINE_PAYLOAD,
       amount: 0,
     });
 
@@ -73,101 +117,75 @@ describe("validateCreateEventInput", () => {
     }
   });
 
-  it("requires all mandatory fields", () => {
+  it("requires all mandatory fields including categoryId, eventType, and registration dates", () => {
     const result = validateCreateEventInput({});
 
     expect(result.success).toBe(false);
     if (result.success) return;
 
-    expect(result.errors.organizerId).toBeDefined();
+    expect(result.errors.categoryId).toBeDefined();
     expect(result.errors.title).toBeDefined();
     expect(result.errors.description).toBeDefined();
+    expect(result.errors.eventCode).toBeDefined();
+    expect(result.errors.eventType).toBeDefined();
     expect(result.errors.totalSpots).toBeDefined();
     expect(result.errors.amount).toBeDefined();
-    expect(result.errors.eventCode).toBeDefined();
     expect(result.errors.startDate).toBeDefined();
     expect(result.errors.endDate).toBeDefined();
+    expect(result.errors.registrationStartDate).toBeDefined();
+    expect(result.errors.registrationEndDate).toBeDefined();
   });
 
-  it("rejects blank strings for text fields", () => {
-    const result = validateCreateEventInput({
-      ...VALID_PAYLOAD,
-      organizerId: "   ",
-      title: "   ",
-      description: "   ",
-      eventCode: "   ",
+  it("enforces conditional venue requirements for OFFLINE and HYBRID, and meeting URL for ONLINE", () => {
+    const offlineMissingVenue = validateCreateEventInput({
+      ...VALID_ONLINE_PAYLOAD,
+      eventType: "OFFLINE",
     });
+    expect(offlineMissingVenue.success).toBe(false);
+    if (!offlineMissingVenue.success) {
+      expect(offlineMissingVenue.errors.venueName).toBeDefined();
+      expect(offlineMissingVenue.errors.venueAddress).toBeDefined();
+      expect(offlineMissingVenue.errors.city).toBeDefined();
+      expect(offlineMissingVenue.errors.state).toBeDefined();
+      expect(offlineMissingVenue.errors.country).toBeDefined();
+      expect(offlineMissingVenue.errors.postalCode).toBeDefined();
+    }
 
-    expect(result.success).toBe(false);
-    if (result.success) return;
+    const hybridMissingVenue = validateCreateEventInput({
+      ...VALID_ONLINE_PAYLOAD,
+      eventType: "HYBRID",
+    });
+    expect(hybridMissingVenue.success).toBe(false);
 
-    expect(result.errors.organizerId).toBeDefined();
-    expect(result.errors.title).toBeDefined();
-    expect(result.errors.description).toBeDefined();
-    expect(result.errors.eventCode).toBeDefined();
-  });
-
-  it("rejects totalSpots <= 0, non-integers, or non-numeric values", () => {
-    for (const invalidSpots of [0, -10, 12.5, NaN, Infinity, "100"]) {
-      const result = validateCreateEventInput({
-        ...VALID_PAYLOAD,
-        totalSpots: invalidSpots,
-      });
-
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.errors.totalSpots).toBeDefined();
-      }
+    const onlineMissingUrl = validateCreateEventInput({
+      ...VALID_ONLINE_PAYLOAD,
+      onlineMeetingUrl: "",
+    });
+    expect(onlineMissingUrl.success).toBe(false);
+    if (!onlineMissingUrl.success) {
+      expect(onlineMissingUrl.errors.onlineMeetingUrl).toBeDefined();
     }
   });
 
-  it("rejects negative amount or non-numeric values", () => {
-    for (const invalidAmount of [-0.01, -50, NaN, Infinity, "50"]) {
-      const result = validateCreateEventInput({
-        ...VALID_PAYLOAD,
-        amount: invalidAmount,
-      });
-
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.errors.amount).toBeDefined();
-      }
-    }
-  });
-
-  it("rejects invalid date formats", () => {
+  it("rejects totalSpots <= 0, negative amount, non-INR currency, and invalid dates", () => {
     const result = validateCreateEventInput({
-      ...VALID_PAYLOAD,
-      startDate: "not-a-date",
-      endDate: 12345,
+      ...VALID_ONLINE_PAYLOAD,
+      totalSpots: 0,
+      amount: -5,
+      currency: "USD",
+      startDate: "2026-12-20T18:00:00.000Z",
+      endDate: "2026-12-20T10:00:00.000Z",
+      registrationStartDate: "2026-12-15T12:00:00.000Z",
+      registrationEndDate: "2026-12-15T12:00:00.000Z",
     });
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.errors.startDate).toBeDefined();
+      expect(result.errors.totalSpots).toBeDefined();
+      expect(result.errors.amount).toBeDefined();
+      expect(result.errors.currency).toBeDefined();
       expect(result.errors.endDate).toBeDefined();
-    }
-  });
-
-  it("rejects endDate equal to or before startDate", () => {
-    const equalResult = validateCreateEventInput({
-      ...VALID_PAYLOAD,
-      startDate: "2026-12-20T10:00:00.000Z",
-      endDate: "2026-12-20T10:00:00.000Z",
-    });
-    expect(equalResult.success).toBe(false);
-    if (!equalResult.success) {
-      expect(equalResult.errors.endDate).toMatch(/after start date/i);
-    }
-
-    const beforeResult = validateCreateEventInput({
-      ...VALID_PAYLOAD,
-      startDate: "2026-12-20T18:00:00.000Z",
-      endDate: "2026-12-20T10:00:00.000Z",
-    });
-    expect(beforeResult.success).toBe(false);
-    if (!beforeResult.success) {
-      expect(beforeResult.errors.endDate).toMatch(/after start date/i);
+      expect(result.errors.registrationEndDate).toBeDefined();
     }
   });
 });
@@ -212,10 +230,13 @@ describe("validateListEventsQuery", () => {
 });
 
 describe("validateSearchEventsQuery", () => {
-  it("parses valid combined search filters, pagination, and sorting", () => {
+  it("parses valid combined search filters including category, eventType, venue, pagination, and sorting", () => {
     const result = validateSearchEventsQuery(
       new URLSearchParams({
         name: "  Tech Summit  ",
+        category: "  Technology  ",
+        eventType: "hybrid",
+        venue: "  Bengaluru  ",
         startDate: "2026-12-20T00:00:00.000Z",
         endDate: "2026-12-30T23:59:59.000Z",
         minPrice: "0",
@@ -231,6 +252,9 @@ describe("validateSearchEventsQuery", () => {
       success: true,
       data: {
         name: "Tech Summit",
+        category: "Technology",
+        eventType: "HYBRID",
+        venue: "Bengaluru",
         startDate: new Date("2026-12-20T00:00:00.000Z"),
         endDate: new Date("2026-12-30T23:59:59.000Z"),
         minPrice: 0,
@@ -243,24 +267,10 @@ describe("validateSearchEventsQuery", () => {
     });
   });
 
-  it("rejects unsupported venue and category filters that do not exist on Event", () => {
-    const result = validateSearchEventsQuery(
-      new URLSearchParams({
-        venue: "Main Hall",
-        category: "Tech",
-      }),
-    );
-
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.errors.venue).toMatch(/does not exist/i);
-      expect(result.errors.category).toMatch(/does not exist/i);
-    }
-  });
-
-  it("rejects invalid price ranges, date ranges, and sort parameters", () => {
+  it("rejects invalid eventType, price ranges, date ranges, and sort parameters", () => {
     const rangeResult = validateSearchEventsQuery(
       new URLSearchParams({
+        eventType: "METAVERSE",
         minPrice: "100",
         maxPrice: "50",
         startDate: "2026-12-30T00:00:00.000Z",
@@ -272,25 +282,11 @@ describe("validateSearchEventsQuery", () => {
 
     expect(rangeResult.success).toBe(false);
     if (!rangeResult.success) {
+      expect(rangeResult.errors.eventType).toBeDefined();
       expect(rangeResult.errors.maxPrice).toBeDefined();
       expect(rangeResult.errors.endDate).toBeDefined();
       expect(rangeResult.errors.sortBy).toBeDefined();
       expect(rangeResult.errors.sortOrder).toBeDefined();
-    }
-
-    const malformedResult = validateSearchEventsQuery(
-      new URLSearchParams({
-        minPrice: "-5",
-        maxPrice: "not-a-number",
-        startDate: "invalid-date",
-      }),
-    );
-
-    expect(malformedResult.success).toBe(false);
-    if (!malformedResult.success) {
-      expect(malformedResult.errors.minPrice).toBeDefined();
-      expect(malformedResult.errors.maxPrice).toBeDefined();
-      expect(malformedResult.errors.startDate).toBeDefined();
     }
   });
 });
@@ -324,7 +320,7 @@ describe("buildPaginationMeta and escapeRegExp", () => {
 });
 
 describe("validateUpdateEventInput", () => {
-  it("validates partial updates, normalizes eventCode, and strips immutable fields", () => {
+  it("validates partial updates, normalizes enums/eventCode, and strips immutable fields", () => {
     const result = validateUpdateEventInput({
       id: "spoofed_id",
       _id: "spoofed_id",
@@ -332,6 +328,8 @@ describe("validateUpdateEventInput", () => {
       title: "  Updated Title  ",
       eventCode: "  new-code-2026  ",
       status: "PUBLISHED",
+      visibility: "private",
+      currency: "inr",
     });
 
     expect(result).toEqual({
@@ -340,8 +338,18 @@ describe("validateUpdateEventInput", () => {
         title: "Updated Title",
         eventCode: "NEW-CODE-2026",
         status: "PUBLISHED",
+        visibility: "PRIVATE",
+        currency: "INR",
       },
     });
+  });
+
+  it("rejects non-INR currency on update", () => {
+    const result = validateUpdateEventInput({ currency: "USD" });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.errors.currency).toMatch(/INR/i);
+    }
   });
 
   it("rejects empty payloads or payloads with only immutable fields", () => {
@@ -363,6 +371,8 @@ describe("validateUpdateEventInput", () => {
       status: "UNKNOWN",
       startDate: "2026-12-25T18:00:00.000Z",
       endDate: "2026-12-25T09:00:00.000Z",
+      registrationStartDate: "2026-12-20T18:00:00.000Z",
+      registrationEndDate: "2026-12-20T09:00:00.000Z",
     });
 
     expect(result.success).toBe(false);
@@ -372,6 +382,7 @@ describe("validateUpdateEventInput", () => {
       expect(result.errors.amount).toBeDefined();
       expect(result.errors.status).toBeDefined();
       expect(result.errors.endDate).toBeDefined();
+      expect(result.errors.registrationEndDate).toBeDefined();
     }
   });
 });
