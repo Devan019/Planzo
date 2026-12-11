@@ -7,6 +7,7 @@ import {
   UnauthorizedError,
 } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/mongoose";
+import { cancelEventAndActiveBookings } from "@/lib/events/cancellation-service";
 import {
   extractMongooseValidationErrors,
   isDuplicateKeyError,
@@ -140,7 +141,7 @@ async function hasAssociatedBookingsOrRegistrations(
       }
     : { $or: [{ eventId }, { event: eventId }] };
 
-  const modelNames = ["Booking", "Registration"];
+  const modelNames = ["Booking", "Ticket", "Registration"];
   for (const modelName of modelNames) {
     const registeredModel = mongoose.models?.[modelName];
     if (registeredModel && typeof registeredModel.countDocuments === "function") {
@@ -154,7 +155,9 @@ async function hasAssociatedBookingsOrRegistrations(
   const db = mongoose.connection?.db;
   if (db) {
     const existingCols = await db
-      .listCollections({ name: { $in: ["bookings", "registrations"] } })
+      .listCollections({
+        name: { $in: ["bookings", "tickets", "registrations"] },
+      })
       .toArray();
     for (const col of existingCols) {
       const existingRef = await db.collection(col.name).findOne(matchFilter);
@@ -446,81 +449,115 @@ export async function PUT(
       }
     }
 
+    const updateSetFields: Record<string, unknown> = {};
     if (updates.categoryId !== undefined) {
-      existingEvent.categoryId = updates.categoryId;
+      updateSetFields.categoryId = updates.categoryId;
     }
     if (updates.title !== undefined) {
-      existingEvent.title = updates.title;
+      updateSetFields.title = updates.title;
     }
     if (updates.description !== undefined) {
-      existingEvent.description = updates.description;
+      updateSetFields.description = updates.description;
     }
     if (updates.eventType !== undefined) {
-      existingEvent.eventType = updates.eventType;
+      updateSetFields.eventType = updates.eventType;
     }
     if (updates.visibility !== undefined) {
-      existingEvent.visibility = updates.visibility;
+      updateSetFields.visibility = updates.visibility;
     }
     if (spotsResult.totalSpots !== undefined) {
-      existingEvent.totalSpots = spotsResult.totalSpots;
+      updateSetFields.totalSpots = spotsResult.totalSpots;
     }
     if (spotsResult.availableSpots !== undefined) {
-      existingEvent.availableSpots = spotsResult.availableSpots;
+      updateSetFields.availableSpots = spotsResult.availableSpots;
     }
     if (updates.amount !== undefined) {
-      existingEvent.amount = updates.amount;
+      updateSetFields.amount = updates.amount;
     }
     if (updates.currency !== undefined) {
-      existingEvent.currency = updates.currency;
+      updateSetFields.currency = updates.currency;
     }
     if (updates.eventCode !== undefined) {
-      existingEvent.eventCode = updates.eventCode;
+      updateSetFields.eventCode = updates.eventCode;
     }
     if (updates.status !== undefined) {
-      existingEvent.status = updates.status;
+      updateSetFields.status = updates.status;
     }
     if (updates.startDate !== undefined) {
-      existingEvent.startDate = updates.startDate;
+      updateSetFields.startDate = updates.startDate;
     }
     if (updates.endDate !== undefined) {
-      existingEvent.endDate = updates.endDate;
+      updateSetFields.endDate = updates.endDate;
     }
     if (updates.registrationStartDate !== undefined) {
-      existingEvent.registrationStartDate = updates.registrationStartDate;
+      updateSetFields.registrationStartDate = updates.registrationStartDate;
     }
     if (updates.registrationEndDate !== undefined) {
-      existingEvent.registrationEndDate = updates.registrationEndDate;
+      updateSetFields.registrationEndDate = updates.registrationEndDate;
     }
     if (updates.venueName !== undefined) {
-      existingEvent.venueName = updates.venueName;
+      updateSetFields.venueName = updates.venueName;
     }
     if (updates.venueAddress !== undefined) {
-      existingEvent.venueAddress = updates.venueAddress;
+      updateSetFields.venueAddress = updates.venueAddress;
     }
     if (updates.city !== undefined) {
-      existingEvent.city = updates.city;
+      updateSetFields.city = updates.city;
     }
     if (updates.state !== undefined) {
-      existingEvent.state = updates.state;
+      updateSetFields.state = updates.state;
     }
     if (updates.country !== undefined) {
-      existingEvent.country = updates.country;
+      updateSetFields.country = updates.country;
     }
     if (updates.postalCode !== undefined) {
-      existingEvent.postalCode = updates.postalCode;
+      updateSetFields.postalCode = updates.postalCode;
     }
     if (updates.onlineMeetingUrl !== undefined) {
-      existingEvent.onlineMeetingUrl = updates.onlineMeetingUrl;
+      updateSetFields.onlineMeetingUrl = updates.onlineMeetingUrl;
     }
     if (updates.bannerImage !== undefined) {
-      existingEvent.bannerImage = updates.bannerImage;
+      updateSetFields.bannerImage = updates.bannerImage;
     }
     if (updates.termsAndConditions !== undefined) {
-      existingEvent.termsAndConditions = updates.termsAndConditions;
+      updateSetFields.termsAndConditions = updates.termsAndConditions;
     }
     if (updates.cancellationPolicy !== undefined) {
-      existingEvent.cancellationPolicy = updates.cancellationPolicy;
+      updateSetFields.cancellationPolicy = updates.cancellationPolicy;
     }
+
+    if (
+      updates.status === "CANCELLED" &&
+      existingEvent.status !== "CANCELLED"
+    ) {
+      const cancelResult = await cancelEventAndActiveBookings(id, {
+        eventSetFields: updateSetFields,
+      });
+
+      if (!cancelResult) {
+        return NextResponse.json({ error: "Event not found." }, { status: 404 });
+      }
+
+      const serialized = serializeEvent(
+        cancelResult.event as unknown as SerializableEvent,
+      );
+      if (resolvedCategorySummary) {
+        serialized.category = resolvedCategorySummary;
+      }
+
+      return NextResponse.json(
+        {
+          event: serialized,
+          cancellationSummary: {
+            cancelledBookingsCount: cancelResult.cancelledBookingsCount,
+            cancelledTicketsCount: cancelResult.cancelledTicketsCount,
+          },
+        },
+        { status: 200 },
+      );
+    }
+
+    Object.assign(existingEvent, updateSetFields);
 
     const savedEvent = await existingEvent.save();
     const serialized = serializeEvent(savedEvent);
@@ -587,12 +624,24 @@ export async function DELETE(
 
     const hasBookings = await hasAssociatedBookingsOrRegistrations(id);
     if (hasBookings) {
+      const cancelResult = await cancelEventAndActiveBookings(id);
+      if (!cancelResult) {
+        return NextResponse.json({ error: "Event not found." }, { status: 404 });
+      }
+
       return NextResponse.json(
         {
-          error:
-            "Cannot delete event because it has existing bookings or registrations.",
+          action: "CANCELLED",
+          message: cancelResult.alreadyCancelled
+            ? "Event is already cancelled and booking history has been preserved."
+            : "Event has existing bookings; it has been cancelled and active tickets/bookings were cancelled while preserving booking history.",
+          cancelledBookingsCount: cancelResult.cancelledBookingsCount,
+          cancelledTicketsCount: cancelResult.cancelledTicketsCount,
+          event: serializeEvent(
+            cancelResult.event as unknown as SerializableEvent,
+          ),
         },
-        { status: 409 },
+        { status: 200 },
       );
     }
 
@@ -603,7 +652,10 @@ export async function DELETE(
 
     return NextResponse.json(
       {
+        action: "DELETED",
         message: "Event deleted successfully.",
+        cancelledBookingsCount: 0,
+        cancelledTicketsCount: 0,
         event: serializeEvent(deletedEvent),
       },
       { status: 200 },

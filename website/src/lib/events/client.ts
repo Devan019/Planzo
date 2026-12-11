@@ -25,6 +25,13 @@ export interface EventsListResponse {
 export interface EventMutationResponse {
   event: SerializedEvent;
   message?: string;
+  action?: "DELETED" | "CANCELLED";
+  cancelledBookingsCount?: number;
+  cancelledTicketsCount?: number;
+  cancellationSummary?: {
+    cancelledBookingsCount: number;
+    cancelledTicketsCount: number;
+  };
 }
 
 export interface CategoriesListResponse {

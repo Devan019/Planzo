@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { hashPassword } from "@/lib/auth/password";
 import { validateRegisterInput } from "@/lib/auth/validation";
 import { connectToDatabase } from "@/lib/db/mongoose";
+import { sendWelcomeEmail } from "@/lib/email/resend";
 import { User } from "@/models/user";
 
 function isDuplicateKeyError(error: unknown): boolean {
@@ -55,6 +56,13 @@ export async function POST(request: Request): Promise<NextResponse> {
       email,
       passwordHash,
       role: "user",
+    });
+
+    await sendWelcomeEmail({
+      name: createdUser.name,
+      email: createdUser.email,
+    }).catch((emailError: unknown) => {
+      console.error("[Register] Welcome email failed:", emailError);
     });
 
     return NextResponse.json(

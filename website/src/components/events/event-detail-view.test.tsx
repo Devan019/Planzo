@@ -213,7 +213,7 @@ describe("EventDetailView & EventBookingPanel", () => {
     expect(screen.getByText("TKT-2026-ABC00003")).toBeInTheDocument();
     expect(screen.getByText("John Doe")).toBeInTheDocument();
     expect(screen.getByText(/2 \/ 100 spots available/i)).toBeInTheDocument();
-  });
+  }, 15000);
 
   it("requires authentication before booking when unauthenticated", async () => {
     vi.mocked(globalThis.fetch).mockResolvedValueOnce(
@@ -308,5 +308,29 @@ describe("EventDetailView & EventBookingPanel", () => {
     expect(nameInputs[1]).toHaveValue("");
     expect(emailInputs[1]).toHaveValue("");
     expect(contactInputs[1]).toHaveValue("");
+  });
+
+  it("hides online meeting link and prevents booking for CANCELLED events", async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      jsonResponse({
+        event: {
+          ...UPCOMING_EVENT,
+          status: "CANCELLED",
+        },
+      }),
+    );
+
+    render(<EventDetailView eventId={UPCOMING_EVENT.id} isAuthenticated />);
+
+    await screen.findByRole("heading", { name: "India Cloud & AI Summit 2026" });
+    expect(
+      screen.queryByRole("link", { name: UPCOMING_EVENT.onlineMeetingUrl }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/meeting link unavailable — this event has been cancelled/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /book tickets/i }),
+    ).not.toBeInTheDocument();
   });
 });

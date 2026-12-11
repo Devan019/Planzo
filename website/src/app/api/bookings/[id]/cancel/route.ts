@@ -100,6 +100,26 @@ export async function POST(
       );
     }
 
+    if (existingEvent.status === "CANCELLED") {
+      return NextResponse.json(
+        {
+          error:
+            "Cannot cancel booking because the event has already been cancelled.",
+        },
+        { status: 409 },
+      );
+    }
+
+    if (existingEvent.status === "COMPLETED") {
+      return NextResponse.json(
+        {
+          error:
+            "Cannot cancel booking because the event has already completed.",
+        },
+        { status: 400 },
+      );
+    }
+
     if (new Date(existingEvent.startDate).getTime() <= Date.now()) {
       return NextResponse.json(
         {

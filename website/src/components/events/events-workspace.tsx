@@ -9,6 +9,7 @@ import { EventPagination } from "@/components/events/event-pagination";
 import { EventSearchBar } from "@/components/events/event-search-bar";
 import {
   EventApiError,
+  type EventMutationResponse,
   type EventSearchParams,
   fetchEventCategories,
   fetchEvents,
@@ -157,15 +158,26 @@ export function EventsWorkspace({ userRole }: EventsWorkspaceProps) {
     void loadEventsPage(pagination.page, activeFilters);
   }
 
-  function handleEventDeleted(deleted: SerializedEvent) {
+  function handleEventDeleted(
+    deleted: SerializedEvent,
+    response?: EventMutationResponse,
+  ) {
     setDeletingEvent(null);
     if (recentDraft?.id === deleted.id) {
       setRecentDraft(null);
     }
-    setSuccessMessage(`Event "${deleted.title}" deleted successfully.`);
+    if (response?.action === "CANCELLED") {
+      setSuccessMessage(
+        `Event "${deleted.title}" had existing bookings and was cancelled (${response.cancelledBookingsCount ?? 0} active booking(s) cancelled, history preserved).`,
+      );
+    } else {
+      setSuccessMessage(`Event "${deleted.title}" deleted successfully.`);
+    }
 
     const targetPage =
-      events.length === 1 && pagination.page > 1
+      response?.action !== "CANCELLED" &&
+      events.length === 1 &&
+      pagination.page > 1
         ? pagination.page - 1
         : pagination.page;
     void loadEventsPage(targetPage, activeFilters);

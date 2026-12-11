@@ -9,6 +9,7 @@ import { EventFormModal } from "@/components/events/event-form-modal";
 import { EventPagination } from "@/components/events/event-pagination";
 import {
   EventApiError,
+  type EventMutationResponse,
   fetchOrganizeEvents,
   updateEvent,
 } from "@/lib/events/client";
@@ -141,9 +142,19 @@ export function OrganizeEventsWorkspace() {
         status: nextStatus,
       });
       const updated = response.event;
-      setSuccessMessage(
-        `Event "${updated.title}" status updated to ${updated.status}.`,
-      );
+      if (
+        updated.status === "CANCELLED" &&
+        response.cancellationSummary &&
+        response.cancellationSummary.cancelledBookingsCount > 0
+      ) {
+        setSuccessMessage(
+          `Event "${updated.title}" cancelled and ${response.cancellationSummary.cancelledBookingsCount} active booking(s) (${response.cancellationSummary.cancelledTicketsCount} ticket(s)) automatically cancelled.`,
+        );
+      } else {
+        setSuccessMessage(
+          `Event "${updated.title}" status updated to ${updated.status}.`,
+        );
+      }
 
       const shouldDropFromTab =
         statusFilter !== "ALL" && updated.status !== statusFilter;
@@ -193,13 +204,24 @@ export function OrganizeEventsWorkspace() {
     void loadEventsPage(targetPage, statusFilter);
   }
 
-  function handleEventDeleted(deleted: SerializedEvent) {
+  function handleEventDeleted(
+    deleted: SerializedEvent,
+    response?: EventMutationResponse,
+  ) {
     setDeletingEvent(null);
     setActionError(null);
-    setSuccessMessage(`Event "${deleted.title}" deleted successfully.`);
+    if (response?.action === "CANCELLED") {
+      setSuccessMessage(
+        `Event "${deleted.title}" had existing bookings and was cancelled (${response.cancelledBookingsCount ?? 0} active booking(s) cancelled, history preserved).`,
+      );
+    } else {
+      setSuccessMessage(`Event "${deleted.title}" deleted successfully.`);
+    }
 
     const targetPage =
-      events.length === 1 && pagination.page > 1
+      response?.action !== "CANCELLED" &&
+      events.length === 1 &&
+      pagination.page > 1
         ? pagination.page - 1
         : pagination.page;
     void loadEventsPage(targetPage, statusFilter);

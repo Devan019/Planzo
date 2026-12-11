@@ -5,6 +5,7 @@ import { connectToDatabase } from "@/lib/db/mongoose";
 import { supportsMongoTransactions } from "@/lib/db/transactions";
 import { generateTicketCode } from "@/lib/events/code";
 import { DEFAULT_CURRENCY } from "@/lib/events/constants";
+import { sendBookingConfirmationEmails } from "@/lib/email/resend";
 import {
   extractMongooseValidationErrors,
   isDuplicateKeyError,
@@ -92,6 +93,20 @@ export async function POST(
     const existingEvent = await Event.findById(id);
     if (!existingEvent) {
       return NextResponse.json({ error: "Event not found." }, { status: 404 });
+    }
+
+    if (existingEvent.status === "CANCELLED") {
+      return NextResponse.json(
+        { error: "Cannot book tickets for a cancelled event." },
+        { status: 400 },
+      );
+    }
+
+    if (existingEvent.status === "COMPLETED") {
+      return NextResponse.json(
+        { error: "Cannot book tickets for a completed event." },
+        { status: 400 },
+      );
     }
 
     if (existingEvent.status !== "PUBLISHED") {
@@ -208,14 +223,54 @@ export async function POST(
       await session.commitTransaction();
     }
 
+    const serializedBooking = serializeBooking(
+      createdBooking as unknown as SerializableBooking,
+    );
+    const serializedTickets = (
+      createdTickets as unknown as SerializableTicket[]
+    ).map(serializeTicket);
+
+    const venueParts = [
+      existingEvent.venueName,
+      existingEvent.venueAddress,
+      existingEvent.city,
+      existingEvent.state,
+    ]
+      .filter((part): part is string => typeof part === "string" && part.trim().length > 0);
+    const idempotencyKey =
+      request.headers.get("idempotency-key")?.trim() || undefined;
+
+    await sendBookingConfirmationEmails({
+      bookingId: serializedBooking.id,
+      eventName: updatedEvent.title ?? existingEvent.title,
+      eventCode: existingEvent.eventCode,
+      eventType: existingEvent.eventType,
+      startDate: existingEvent.startDate,
+      endDate: existingEvent.endDate,
+      ...(venueParts.length > 0 ? { venueSummary: venueParts.join(", ") } : {}),
+      ...(existingEvent.onlineMeetingUrl
+        ? { onlineMeetingUrl: existingEvent.onlineMeetingUrl }
+        : {}),
+      totalAmount: serializedBooking.totalAmount,
+      currency: serializedBooking.currency,
+      idempotencyKey,
+      tickets: serializedTickets.map((ticket) => ({
+        ticketId: ticket.id,
+        ticketCode: ticket.ticketCode,
+        attendeeName: ticket.attendeeName ?? "Attendee",
+        attendeeEmail: ticket.attendeeEmail ?? "",
+        ...(ticket.attendeeContactNo
+          ? { attendeeContactNo: ticket.attendeeContactNo }
+          : {}),
+      })),
+    }).catch((emailError: unknown) => {
+      console.error("[BookEvent] Confirmation email failed:", emailError);
+    });
+
     return NextResponse.json(
       {
-        booking: serializeBooking(
-          createdBooking as unknown as SerializableBooking,
-        ),
-        tickets: (createdTickets as unknown as SerializableTicket[]).map(
-          serializeTicket,
-        ),
+        booking: serializedBooking,
+        tickets: serializedTickets,
         event: {
           id: updatedEvent._id.toString(),
           availableSpots: updatedEvent.availableSpots,

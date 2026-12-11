@@ -78,8 +78,27 @@ export async function POST(
   try {
     await connectToDatabase();
 
+    const existingEvent = await Event.findById(id);
+    if (!existingEvent) {
+      return NextResponse.json({ error: "Event not found." }, { status: 404 });
+    }
+
+    if (existingEvent.status === "CANCELLED") {
+      return NextResponse.json(
+        { error: "Cannot add seats to a cancelled event." },
+        { status: 400 },
+      );
+    }
+
+    if (existingEvent.status === "COMPLETED") {
+      return NextResponse.json(
+        { error: "Cannot add seats to a completed event." },
+        { status: 400 },
+      );
+    }
+
     const updateQuery = Event.findOneAndUpdate(
-      { _id: id },
+      { _id: id, status: { $nin: ["CANCELLED", "COMPLETED"] } },
       { $inc: { totalSpots: seats, availableSpots: seats } },
       { new: true },
     );

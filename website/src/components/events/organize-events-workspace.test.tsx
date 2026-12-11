@@ -373,4 +373,60 @@ describe("OrganizeEventsWorkspace", () => {
       await screen.findByText(/Category "Technology" deactivated/i),
     ).toBeInTheDocument();
   });
+
+  it("shows soft-cancellation feedback when deleting an event with existing bookings", async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/events/organize")) {
+        return jsonResponse({
+          events: ORGANIZER_EVENTS,
+          pagination: {
+            page: 1,
+            limit: 10,
+            total: 1,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPrevPage: false,
+          },
+        });
+      }
+      if (url.startsWith("/api/event-categories")) {
+        return jsonResponse({ categories: ORGANIZER_CATEGORIES });
+      }
+      if (
+        url === `/api/events/${ORGANIZER_EVENTS[0].id}` &&
+        init?.method === "DELETE"
+      ) {
+        return jsonResponse({
+          action: "CANCELLED",
+          cancelledBookingsCount: 2,
+          cancelledTicketsCount: 3,
+          message:
+            "Event has existing bookings; it has been cancelled and active tickets/bookings were cancelled while preserving booking history.",
+          event: { ...ORGANIZER_EVENTS[0], status: "CANCELLED" },
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    render(<OrganizeEventsWorkspace />);
+
+    const card = await screen.findByTestId(
+      `event-card-${ORGANIZER_EVENTS[0].eventCode}`,
+    );
+    await user.click(within(card).getByRole("button", { name: /^delete$/i }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: /confirm delete/i,
+      }),
+    );
+
+    expect(
+      await screen.findByText(
+        /had existing bookings and was cancelled \(2 active booking\(s\) cancelled, history preserved\)/i,
+      ),
+    ).toBeInTheDocument();
+  });
 });

@@ -384,4 +384,24 @@ describe("POST /api/events/:id/add-seats", () => {
     expect(stored?.availableSpots).toBe(120);
     expect(stored?.totalSpots).toBe(160);
   });
+
+  it("11. Rejects adding seats to CANCELLED or COMPLETED events without modifying spots", async () => {
+    const target = eventsStore.get(EVENT_ID)!;
+    target.status = "CANCELLED";
+
+    const cancelledRes = await POST(
+      createAddSeatsRequest(EVENT_ID, { seats: 10 }),
+      createContext(EVENT_ID),
+    );
+    expect(cancelledRes.status).toBe(400);
+    expect(eventsStore.get(EVENT_ID)?.availableSpots).toBe(60);
+
+    target.status = "COMPLETED";
+    const completedRes = await POST(
+      createAddSeatsRequest(EVENT_ID, { seats: 10 }),
+      createContext(EVENT_ID),
+    );
+    expect(completedRes.status).toBe(400);
+    expect(eventsStore.get(EVENT_ID)?.availableSpots).toBe(60);
+  });
 });

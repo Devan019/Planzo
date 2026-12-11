@@ -60,6 +60,12 @@ function canCancelBooking(
   if (booking.status === "EXPIRED") {
     return { allowed: false, reason: "Expired bookings cannot be cancelled." };
   }
+  if (booking.event?.status === "CANCELLED") {
+    return { allowed: false, reason: "Event has been cancelled." };
+  }
+  if (booking.event?.status === "COMPLETED") {
+    return { allowed: false, reason: "Event has already completed." };
+  }
   if (booking.event?.startDate) {
     const startMs = new Date(booking.event.startDate).getTime();
     if (!Number.isNaN(startMs) && startMs <= nowMs) {

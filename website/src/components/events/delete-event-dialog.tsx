@@ -1,12 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { deleteEvent, EventApiError } from "@/lib/events/client";
+import {
+  deleteEvent,
+  EventApiError,
+  type EventMutationResponse,
+} from "@/lib/events/client";
 import type { SerializedEvent } from "@/lib/events/serialize";
 
 export interface DeleteEventDialogProps {
   event: SerializedEvent;
-  onDeleted: (deletedEvent: SerializedEvent) => void;
+  onDeleted: (
+    deletedEvent: SerializedEvent,
+    response?: EventMutationResponse,
+  ) => void;
   onCancel: () => void;
 }
 
@@ -23,7 +30,7 @@ export function DeleteEventDialog({
     setIsDeleting(true);
     try {
       const response = await deleteEvent(event.id);
-      onDeleted(response.event ?? event);
+      onDeleted(response.event ?? event, response);
     } catch (err: unknown) {
       if (err instanceof EventApiError) {
         setError(err.message);

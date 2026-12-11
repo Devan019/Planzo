@@ -681,4 +681,24 @@ describe("POST /api/bookings/:id/cancel", () => {
     expect(bookingsStore.get(BOOKING_ID)?.status).toBe("CANCELLED");
     expect(eventsStore.get(UPCOMING_EVENT_ID)?.availableSpots).toBe(43);
   });
+
+  it("15. Prevents duplicate cancellation when the associated event is already CANCELLED or COMPLETED", async () => {
+    const targetEvent = eventsStore.get(UPCOMING_EVENT_ID)!;
+    targetEvent.status = "CANCELLED";
+
+    const cancelledEventRes = await POST(
+      createCancelRequest(BOOKING_ID),
+      createContext(BOOKING_ID),
+    );
+    expect(cancelledEventRes.status).toBe(409);
+    expect(eventsStore.get(UPCOMING_EVENT_ID)?.availableSpots).toBe(40);
+
+    targetEvent.status = "COMPLETED";
+    const completedEventRes = await POST(
+      createCancelRequest(BOOKING_ID),
+      createContext(BOOKING_ID),
+    );
+    expect(completedEventRes.status).toBe(400);
+    expect(eventsStore.get(UPCOMING_EVENT_ID)?.availableSpots).toBe(40);
+  });
 });

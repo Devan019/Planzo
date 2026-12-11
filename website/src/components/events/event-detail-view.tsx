@@ -216,14 +216,20 @@ export function EventDetailView({
                 Online Meeting URL
               </dt>
               <dd className="mt-1 break-all text-sm text-primary">
-                <a
-                  href={event.onlineMeetingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline hover:text-primary-hover"
-                >
-                  {event.onlineMeetingUrl}
-                </a>
+                {event.status === "CANCELLED" ? (
+                  <span className="text-danger">
+                    Meeting link unavailable — this event has been cancelled.
+                  </span>
+                ) : (
+                  <a
+                    href={event.onlineMeetingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline hover:text-primary-hover"
+                  >
+                    {event.onlineMeetingUrl}
+                  </a>
+                )}
               </dd>
             </div>
           ) : null}

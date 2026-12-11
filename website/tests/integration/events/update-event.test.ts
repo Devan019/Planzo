@@ -7,6 +7,7 @@ const {
   mockFindOne,
   mockSave,
   mockCategoryFindById,
+  mockCancelEventAndActiveBookings,
 } = vi.hoisted(() => ({
   mockAuth: vi.fn(),
   mockConnectToDatabase: vi.fn(),
@@ -14,6 +15,11 @@ const {
   mockFindOne: vi.fn(),
   mockSave: vi.fn(),
   mockCategoryFindById: vi.fn(),
+  mockCancelEventAndActiveBookings: vi.fn(),
+}));
+
+vi.mock("@/lib/events/cancellation-service", () => ({
+  cancelEventAndActiveBookings: mockCancelEventAndActiveBookings,
 }));
 
 vi.mock("@/auth", () => ({
@@ -160,6 +166,7 @@ describe("PUT /api/events/:id", () => {
     mockFindOne.mockReset();
     mockSave.mockReset();
     mockCategoryFindById.mockReset();
+    mockCancelEventAndActiveBookings.mockReset();
 
     dbRecord = createStoredEvent();
 
@@ -357,5 +364,47 @@ describe("PUT /api/events/:id", () => {
     const payload = (await res.json()) as UpdateEventResponseBody;
     expect(res.status).toBe(500);
     expect(payload.error).not.toContain("topsecret");
+  });
+
+  it("transactionally cancels active bookings/tickets when an admin changes status to CANCELLED without duplicating on repeat", async () => {
+    const cancelledRecord = createStoredEvent({
+      status: "CANCELLED",
+      availableSpots: 100,
+    });
+    mockCancelEventAndActiveBookings.mockResolvedValueOnce({
+      event: cancelledRecord,
+      alreadyCancelled: false,
+      cancelledBookingsCount: 2,
+      cancelledTicketsCount: 3,
+      restoredSeatsCount: 3,
+    });
+
+    const cancelRes = await PUT(
+      createPutRequest(EVENT_ID, { status: "CANCELLED" }),
+      createContext(EVENT_ID),
+    );
+    const cancelPayload = (await cancelRes.json()) as UpdateEventResponseBody & {
+      cancellationSummary?: {
+        cancelledBookingsCount: number;
+        cancelledTicketsCount: number;
+      };
+    };
+
+    expect(cancelRes.status).toBe(200);
+    expect(cancelPayload.event?.status).toBe("CANCELLED");
+    expect(cancelPayload.cancellationSummary).toEqual({
+      cancelledBookingsCount: 2,
+      cancelledTicketsCount: 3,
+    });
+    expect(mockCancelEventAndActiveBookings).toHaveBeenCalledTimes(1);
+
+    // Repeating CANCELLED on an already-cancelled event must not trigger duplicate booking cancellation
+    dbRecord = cancelledRecord;
+    const repeatRes = await PUT(
+      createPutRequest(EVENT_ID, { status: "CANCELLED" }),
+      createContext(EVENT_ID),
+    );
+    expect(repeatRes.status).toBe(200);
+    expect(mockCancelEventAndActiveBookings).toHaveBeenCalledTimes(1);
   });
 });

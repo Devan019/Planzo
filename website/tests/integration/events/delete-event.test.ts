@@ -6,12 +6,18 @@ const {
   mockFindById,
   mockFindByIdAndDelete,
   mockBookingCountDocuments,
+  mockCancelEventAndActiveBookings,
 } = vi.hoisted(() => ({
   mockAuth: vi.fn(),
   mockConnectToDatabase: vi.fn(),
   mockFindById: vi.fn(),
   mockFindByIdAndDelete: vi.fn(),
   mockBookingCountDocuments: vi.fn(),
+  mockCancelEventAndActiveBookings: vi.fn(),
+}));
+
+vi.mock("@/lib/events/cancellation-service", () => ({
+  cancelEventAndActiveBookings: mockCancelEventAndActiveBookings,
 }));
 
 vi.mock("@/auth", () => ({
@@ -102,6 +108,7 @@ describe("DELETE /api/events/:id", () => {
     mockFindById.mockReset();
     mockFindByIdAndDelete.mockReset();
     mockBookingCountDocuments.mockReset();
+    mockCancelEventAndActiveBookings.mockReset();
 
     eventsStore = new Map<string, StoredEventRecord>([
       [EVENT_ID, makeEventRecord(EVENT_ID)],
@@ -132,16 +139,19 @@ describe("DELETE /api/events/:id", () => {
     });
   });
 
-  it("allows an admin to delete an existing event without bookings", async () => {
+  it("allows an admin to hard-delete an existing event without bookings", async () => {
     const response = await DELETE(
       createDeleteRequest(EVENT_ID),
       createContext(EVENT_ID),
     );
+    const payload = (await response.json()) as { action?: string };
     expect(response.status).toBe(200);
+    expect(payload.action).toBe("DELETED");
     expect(eventsStore.has(EVENT_ID)).toBe(false);
+    expect(mockCancelEventAndActiveBookings).not.toHaveBeenCalled();
   });
 
-  it("prevents event deletion when associated bookings or registrations exist (409 Conflict)", async () => {
+  it("soft-cancels the event and automatically cancels active bookings/tickets while preserving booking history when bookings exist", async () => {
     const originalModels = mongoose.models;
     Object.defineProperty(mongoose, "models", {
       value: {
@@ -151,18 +161,40 @@ describe("DELETE /api/events/:id", () => {
       configurable: true,
     });
     mockBookingCountDocuments.mockResolvedValueOnce(3);
+    const bookedEvent = eventsStore.get(BOOKED_EVENT_ID)!;
+    const cancelledDoc = { ...bookedEvent, status: "CANCELLED" };
+    mockCancelEventAndActiveBookings.mockResolvedValueOnce({
+      event: cancelledDoc,
+      alreadyCancelled: false,
+      cancelledBookingsCount: 2,
+      cancelledTicketsCount: 4,
+      restoredSeatsCount: 4,
+    });
 
     try {
       const response = await DELETE(
         createDeleteRequest(BOOKED_EVENT_ID),
         createContext(BOOKED_EVENT_ID),
       );
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as {
+        action?: string;
+        cancelledBookingsCount?: number;
+        cancelledTicketsCount?: number;
+        event?: { status?: string };
+        message?: string;
+      };
 
-      expect(response.status).toBe(409);
-      expect(payload.error).toMatch(/bookings or registrations/i);
+      expect(response.status).toBe(200);
+      expect(payload.action).toBe("CANCELLED");
+      expect(payload.cancelledBookingsCount).toBe(2);
+      expect(payload.cancelledTicketsCount).toBe(4);
+      expect(payload.event?.status).toBe("CANCELLED");
+      expect(payload.message).toMatch(/cancelled/i);
       expect(eventsStore.has(BOOKED_EVENT_ID)).toBe(true);
       expect(mockFindByIdAndDelete).not.toHaveBeenCalled();
+      expect(mockCancelEventAndActiveBookings).toHaveBeenCalledWith(
+        BOOKED_EVENT_ID,
+      );
     } finally {
       Object.defineProperty(mongoose, "models", {
         value: originalModels,

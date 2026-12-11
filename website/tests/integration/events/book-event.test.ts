@@ -710,5 +710,29 @@ describe("POST /api/events/:id/book", () => {
       createContext(EVENT_ID),
     );
     expect(draftRes.status).toBe(400);
+
+    target.status = "CANCELLED";
+    const cancelledRes = await POST(
+      createBookRequest(EVENT_ID, {
+        tickets: 1,
+        attendees: buildAttendees(1),
+      }),
+      createContext(EVENT_ID),
+    );
+    const cancelledPayload = (await cancelledRes.json()) as BookResponseBody;
+    expect(cancelledRes.status).toBe(400);
+    expect(cancelledPayload.error).toMatch(/cancelled/i);
+
+    target.status = "COMPLETED";
+    const completedRes = await POST(
+      createBookRequest(EVENT_ID, {
+        tickets: 1,
+        attendees: buildAttendees(1),
+      }),
+      createContext(EVENT_ID),
+    );
+    const completedPayload = (await completedRes.json()) as BookResponseBody;
+    expect(completedRes.status).toBe(400);
+    expect(completedPayload.error).toMatch(/completed/i);
   });
 });
