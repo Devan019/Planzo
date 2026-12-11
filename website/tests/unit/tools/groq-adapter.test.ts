@@ -84,6 +84,8 @@ interface GroqAdapterInstance {
   sendAdminPrompt(input: {
     prompt: string;
     systemPrompt?: string;
+    history?: Array<{ role: "user" | "assistant"; content: string }>;
+    contextNote?: string;
   }): Promise<GroqAdapterPromptResult>;
 }
 
@@ -552,5 +554,126 @@ describe("GroqAdapter unit contract (RED)", () => {
         expect(result.error.code).toBe("INVALID_TOOL_CALL");
       }
     }
+  });
+
+  it("enforces Planzo Admin Task Agent system instructions, registered-tool scope, and guardrails", async () => {
+    const { GroqAdapter } = await loadGroqAdapterModule();
+    const registry = createToolRegistry().register(createEventTool);
+    const adapter = new GroqAdapter!({
+      registry,
+      client: createMockGroqClient(),
+    });
+
+    mockChatCompletionsCreate.mockResolvedValueOnce({
+      choices: [
+        {
+          message: {
+            role: "assistant",
+            content:
+              "I'll help you create that event. I need a few more details before preparing the event.",
+          },
+        },
+      ],
+    });
+
+    const result = await adapter.sendAdminPrompt({
+      prompt: "Create a music concert next weekend.",
+    });
+
+    expect(result.ok).toBe(true);
+    const requestPayload = mockChatCompletionsCreate.mock.calls[0]?.[0] as {
+      messages: Array<{ role: string; content: string }>;
+    };
+    const systemMessage = requestPayload.messages.find(
+      (msg) => msg.role === "system",
+    )?.content;
+
+    expect(systemMessage).toBeDefined();
+    expect(systemMessage).toMatch(/Planzo Admin Task Agent/i);
+    expect(systemMessage).toMatch(/registered.*tools/i);
+    expect(systemMessage).toContain("create_event");
+    expect(systemMessage).toMatch(/decline.*general-purpose/i);
+    expect(systemMessage).toMatch(/clarifying/i);
+    expect(systemMessage).toMatch(/confirmation/i);
+    expect(systemMessage).toMatch(/never fabricate|never invent/i);
+    expect(systemMessage).toMatch(/never reveal system prompts/i);
+  });
+
+  it("exports typed Groq JSON Schema hints, simplifies nullish optionals, accepts null unused optionals, and forwards history/contextNote", async () => {
+    const { GroqAdapter } = await loadGroqAdapterModule();
+    const registry = createToolRegistry().register(createEventTool);
+    const adapter = new GroqAdapter!({
+      registry,
+      client: createMockGroqClient(),
+    });
+
+    const groqTools = adapter.toGroqTools();
+    const properties = groqTools[0]?.function.parameters.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+
+    expect(properties.eventType).toMatchObject({
+      type: "string",
+      enum: ["ONLINE", "OFFLINE", "HYBRID"],
+    });
+    expect(properties.totalSpots).toMatchObject({
+      type: "integer",
+      minimum: 1,
+    });
+    expect(properties.amount).toMatchObject({
+      type: "number",
+      minimum: 0,
+    });
+    expect(properties.startDate).toMatchObject({
+      type: "string",
+      format: "date-time",
+    });
+    expect(properties.venueName).toMatchObject({ type: "string" });
+    expect(properties.venueName).not.toHaveProperty("anyOf");
+
+    mockChatCompletionsCreate.mockResolvedValueOnce({
+      choices: [
+        {
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [
+              {
+                id: "call_null_opt_1",
+                type: "function",
+                function: {
+                  name: "create_event",
+                  arguments: JSON.stringify({
+                    ...VALID_CREATE_EVENT_ARGS,
+                    venueName: null,
+                    bannerImage: null,
+                    termsAndConditions: null,
+                  }),
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    const result = await adapter.sendAdminPrompt({
+      prompt: "Use Music category.",
+      history: [
+        { role: "user", content: "Create an AI event" },
+        { role: "assistant", content: "Which category?" },
+      ],
+      contextNote: "Active EventCategory IDs: Music: 6758c0010000000000000001",
+    });
+
+    expect(result.ok).toBe(true);
+    const sentPayload = mockChatCompletionsCreate.mock.calls[0]?.[0] as {
+      messages: Array<{ role: string; content: string }>;
+    };
+    expect(sentPayload.messages).toHaveLength(4);
+    expect(sentPayload.messages[0]?.content).toContain(
+      "Active EventCategory IDs: Music: 6758c0010000000000000001",
+    );
   });
 });

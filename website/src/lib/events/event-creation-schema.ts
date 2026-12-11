@@ -47,19 +47,27 @@ function requiredTextSchema(label: string, maxLength: number) {
     });
 }
 
-function optionalTextSchema(label: string, maxLength: number) {
-  return z
+function optionalTextSchema(
+  label: string,
+  maxLength: number,
+  description?: string,
+) {
+  const schema = z
     .string({ error: `${label} must be a string.` })
     .trim()
     .max(maxLength, {
       message: `${label} must not exceed ${maxLength} characters.`,
     })
-    .transform((val) => (val.length === 0 ? undefined : val))
+    .nullish()
+    .transform((val) =>
+      val === undefined || val === null || val.length === 0 ? undefined : val,
+    )
     .optional();
+  return description ? schema.meta({ description }) : schema;
 }
 
-function requiredDateSchema(label: string) {
-  return z.unknown().transform((val, ctx): Date => {
+function requiredDateSchema(label: string, description?: string) {
+  const schema = z.unknown().transform((val, ctx): Date => {
     if (
       val === undefined ||
       val === null ||
@@ -101,61 +109,88 @@ function requiredDateSchema(label: string) {
     });
     return z.NEVER;
   });
+
+  return schema.meta({
+    type: "string",
+    format: "date-time",
+    description:
+      description ?? `${label} as an ISO 8601 date-time string.`,
+  });
 }
 
-const categoryIdSchema = requiredTextSchema("Category ID", 64).refine(
-  (val) => isObjectIdString(val),
-  { message: "Category ID must be a valid identifier." },
-);
+const categoryIdSchema = requiredTextSchema("Category ID", 64)
+  .refine((val) => isObjectIdString(val), {
+    message: "Category ID must be a valid identifier.",
+  })
+  .meta({
+    type: "string",
+    description:
+      "24-character hexadecimal MongoDB ObjectId of an active EventCategory.",
+  });
 
-const eventTypeSchema = z.unknown().transform((val, ctx) => {
-  if (typeof val !== "string" || val.trim().length === 0) {
-    ctx.addIssue({
-      code: "custom",
-      message: "Event type is required.",
-    });
-    return z.NEVER;
-  }
+const eventTypeSchema = z
+  .unknown()
+  .transform((val, ctx) => {
+    if (typeof val !== "string" || val.trim().length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Event type is required.",
+      });
+      return z.NEVER;
+    }
 
-  const normalized = val.trim().toUpperCase();
-  if (!EVENT_TYPES.includes(normalized as (typeof EVENT_TYPES)[number])) {
-    ctx.addIssue({
-      code: "custom",
-      message: `Event type must be one of: ${EVENT_TYPES.join(", ")}.`,
-    });
-    return z.NEVER;
-  }
+    const normalized = val.trim().toUpperCase();
+    if (!EVENT_TYPES.includes(normalized as (typeof EVENT_TYPES)[number])) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Event type must be one of: ${EVENT_TYPES.join(", ")}.`,
+      });
+      return z.NEVER;
+    }
 
-  return normalized as (typeof EVENT_TYPES)[number];
-});
+    return normalized as (typeof EVENT_TYPES)[number];
+  })
+  .meta({
+    type: "string",
+    enum: [...EVENT_TYPES],
+    description:
+      "Event format: ONLINE (requires onlineMeetingUrl), OFFLINE (requires venueName, venueAddress, city, state, country, postalCode), or HYBRID (requires both venue fields and onlineMeetingUrl).",
+  });
 
-const totalSpotsSchema = z.unknown().transform((val, ctx): number => {
-  if (val === undefined || val === null) {
-    ctx.addIssue({
-      code: "custom",
-      message: "Total spots is required.",
-    });
-    return z.NEVER;
-  }
+const totalSpotsSchema = z
+  .unknown()
+  .transform((val, ctx): number => {
+    if (val === undefined || val === null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Total spots is required.",
+      });
+      return z.NEVER;
+    }
 
-  if (typeof val !== "number" || !Number.isFinite(val)) {
-    ctx.addIssue({
-      code: "custom",
-      message: "Total spots must be a valid number.",
-    });
-    return z.NEVER;
-  }
+    if (typeof val !== "number" || !Number.isFinite(val)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Total spots must be a valid number.",
+      });
+      return z.NEVER;
+    }
 
-  if (!Number.isInteger(val) || val <= 0) {
-    ctx.addIssue({
-      code: "custom",
-      message: "Total spots must be a whole number greater than 0.",
-    });
-    return z.NEVER;
-  }
+    if (!Number.isInteger(val) || val <= 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Total spots must be a whole number greater than 0.",
+      });
+      return z.NEVER;
+    }
 
-  return val;
-});
+    return val;
+  })
+  .meta({
+    type: "integer",
+    minimum: 1,
+    description: "Total capacity as a positive integer JSON number.",
+  });
 
 const availableSpotsSchema = z.unknown().transform((val, ctx): number => {
   if (val === undefined || val === null) {
@@ -185,54 +220,62 @@ const availableSpotsSchema = z.unknown().transform((val, ctx): number => {
   return val;
 });
 
-const amountSchema = z.unknown().transform((val, ctx): number => {
-  if (val === undefined || val === null) {
-    ctx.addIssue({
-      code: "custom",
-      message: "Amount is required.",
-    });
-    return z.NEVER;
-  }
+const amountSchema = z
+  .unknown()
+  .transform((val, ctx): number => {
+    if (val === undefined || val === null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Amount is required.",
+      });
+      return z.NEVER;
+    }
 
-  if (typeof val !== "number" || !Number.isFinite(val)) {
-    ctx.addIssue({
-      code: "custom",
-      message: "Amount must be a valid number.",
-    });
-    return z.NEVER;
-  }
+    if (typeof val !== "number" || !Number.isFinite(val)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Amount must be a valid number.",
+      });
+      return z.NEVER;
+    }
 
-  if (val < 0) {
-    ctx.addIssue({
-      code: "custom",
-      message: "Amount cannot be negative.",
-    });
-    return z.NEVER;
-  }
+    if (val < 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Amount cannot be negative.",
+      });
+      return z.NEVER;
+    }
 
-  if (val > MAX_AMOUNT_DECIMAL_10_2) {
-    ctx.addIssue({
-      code: "custom",
-      message: `Amount must not exceed ${MAX_AMOUNT_DECIMAL_10_2}.`,
-    });
-    return z.NEVER;
-  }
+    if (val > MAX_AMOUNT_DECIMAL_10_2) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Amount must not exceed ${MAX_AMOUNT_DECIMAL_10_2}.`,
+      });
+      return z.NEVER;
+    }
 
-  const rounded = Math.round(val * 100) / 100;
-  if (Math.abs(val - rounded) > 1e-6) {
-    ctx.addIssue({
-      code: "custom",
-      message: "Amount can have at most 2 decimal places.",
-    });
-    return z.NEVER;
-  }
+    const rounded = Math.round(val * 100) / 100;
+    if (Math.abs(val - rounded) > 1e-6) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Amount can have at most 2 decimal places.",
+      });
+      return z.NEVER;
+    }
 
-  return rounded;
-});
+    return rounded;
+  })
+  .meta({
+    type: "number",
+    minimum: 0,
+    description: "Ticket price in INR as a non-negative JSON number (0 for free).",
+  });
 
 const optionalHttpUrlSchema = optionalTextSchema(
   "Online meeting URL",
   MAX_URL_LENGTH,
+  "Valid http or https meeting URL (required for ONLINE and HYBRID events).",
 ).refine((val) => val === undefined || isValidHttpUrl(val), {
   message: "Online meeting URL must be a valid http or https URL.",
 });
@@ -240,6 +283,7 @@ const optionalHttpUrlSchema = optionalTextSchema(
 const optionalBannerImageSchema = optionalTextSchema(
   "Banner image",
   MAX_BANNER_IMAGE_LENGTH,
+  "Optional http/https URL, relative / path, or base64 data image.",
 ).refine(
   (val) =>
     val === undefined ||
@@ -259,25 +303,63 @@ const eventCreateInputShape = {
   eventType: eventTypeSchema,
   totalSpots: totalSpotsSchema,
   amount: amountSchema,
-  startDate: requiredDateSchema("Start date"),
-  endDate: requiredDateSchema("End date"),
-  registrationStartDate: requiredDateSchema("Registration start date"),
-  registrationEndDate: requiredDateSchema("Registration end date"),
-  venueName: optionalTextSchema("Venue name", MAX_VENUE_NAME_LENGTH),
-  venueAddress: optionalTextSchema("Venue address", MAX_VENUE_ADDRESS_LENGTH),
-  city: optionalTextSchema("City", MAX_GEO_LENGTH),
-  state: optionalTextSchema("State", MAX_GEO_LENGTH),
-  country: optionalTextSchema("Country", MAX_GEO_LENGTH),
-  postalCode: optionalTextSchema("Postal code", MAX_POSTAL_CODE_LENGTH),
+  startDate: requiredDateSchema(
+    "Start date",
+    "Event start ISO 8601 date-time string.",
+  ),
+  endDate: requiredDateSchema(
+    "End date",
+    "Event end ISO 8601 date-time string (must be after startDate).",
+  ),
+  registrationStartDate: requiredDateSchema(
+    "Registration start date",
+    "Registration open ISO 8601 date-time string (must be before startDate).",
+  ),
+  registrationEndDate: requiredDateSchema(
+    "Registration end date",
+    "Registration close ISO 8601 date-time string (after registrationStartDate and on/before startDate).",
+  ),
+  venueName: optionalTextSchema(
+    "Venue name",
+    MAX_VENUE_NAME_LENGTH,
+    "Venue name (required for OFFLINE and HYBRID events).",
+  ),
+  venueAddress: optionalTextSchema(
+    "Venue address",
+    MAX_VENUE_ADDRESS_LENGTH,
+    "Venue street address (required for OFFLINE and HYBRID events).",
+  ),
+  city: optionalTextSchema(
+    "City",
+    MAX_GEO_LENGTH,
+    "City (required for OFFLINE and HYBRID events).",
+  ),
+  state: optionalTextSchema(
+    "State",
+    MAX_GEO_LENGTH,
+    "State/province (required for OFFLINE and HYBRID events).",
+  ),
+  country: optionalTextSchema(
+    "Country",
+    MAX_GEO_LENGTH,
+    "Country (required for OFFLINE and HYBRID events).",
+  ),
+  postalCode: optionalTextSchema(
+    "Postal code",
+    MAX_POSTAL_CODE_LENGTH,
+    "Postal/ZIP code (required for OFFLINE and HYBRID events).",
+  ),
   onlineMeetingUrl: optionalHttpUrlSchema,
   bannerImage: optionalBannerImageSchema,
   termsAndConditions: optionalTextSchema(
     "Terms and conditions",
     MAX_POLICY_LENGTH,
+    "Optional event terms and conditions.",
   ),
   cancellationPolicy: optionalTextSchema(
     "Cancellation policy",
     MAX_POLICY_LENGTH,
+    "Optional cancellation policy.",
   ),
 } as const;
 

@@ -108,6 +108,38 @@ describe("AdminAiAssistant UI workflow (RED)", () => {
     expect(alert).toHaveTextContent(/groq|unable|error/i);
   });
 
+  it("displays field-specific validation details when chat endpoint returns field errors", async () => {
+    const { AdminAiAssistant } = await loadAdminAiAssistant();
+    expect(AdminAiAssistant).toBeDefined();
+    const Assistant = AdminAiAssistant!;
+
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      jsonResponse(
+        {
+          error: "Tool call 'create_event' arguments failed validation.",
+          code: "INVALID_TOOL_CALL",
+          errors: {
+            categoryId: "Category ID must be a valid identifier.",
+            totalSpots: "Total spots must be a whole number greater than 0.",
+          },
+        },
+        400,
+      ),
+    );
+
+    const user = userEvent.setup();
+    render(<Assistant />);
+
+    await user.type(
+      screen.getByRole("textbox", { name: /prompt|message|assistant/i }),
+      "Create event with invalid fields{Enter}",
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Category ID must be a valid identifier/i);
+    expect(alert).toHaveTextContent(/Total spots must be a whole number/i);
+  });
+
   it("renders tool previews without auto-executing, and supports confirm and cancel across multiple proposed actions", async () => {
     const { AdminAiAssistant } = await loadAdminAiAssistant();
     expect(AdminAiAssistant).toBeDefined();
@@ -248,5 +280,83 @@ describe("AdminAiAssistant UI workflow (RED)", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/inactive/i);
+  });
+
+  it("displays welcome guidance and suggested admin tasks that populate the prompt without executing", async () => {
+    const { AdminAiAssistant } = await loadAdminAiAssistant();
+    expect(AdminAiAssistant).toBeDefined();
+    const Assistant = AdminAiAssistant!;
+
+    const user = userEvent.setup();
+    render(<Assistant />);
+
+    expect(
+      screen.getByText(/Welcome to the Planzo Admin Task Agent/i),
+    ).toBeInTheDocument();
+
+    for (const label of [
+      "Create a new event",
+      "Update an existing event",
+      "Find/search events",
+      "Cancel an event",
+      "View booking information",
+      "Manage event availability",
+    ]) {
+      expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+    }
+
+    await user.click(
+      screen.getByRole("button", { name: "Create a new event" }),
+    );
+
+    const promptInput = screen.getByRole("textbox", {
+      name: /prompt|message|assistant/i,
+    }) as HTMLTextAreaElement;
+    expect(promptInput.value).toMatch(/Create a new online event/i);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("renders an icon-only send button without 'Send Prompt' text, submits on Enter, and preserves newlines on Shift+Enter", async () => {
+    const { AdminAiAssistant } = await loadAdminAiAssistant();
+    expect(AdminAiAssistant).toBeDefined();
+    const Assistant = AdminAiAssistant!;
+
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      jsonResponse({
+        content: "I'll help you create that event. I need a few more details.",
+        toolCalls: [],
+      }),
+    );
+
+    const user = userEvent.setup();
+    render(<Assistant />);
+
+    expect(screen.queryByText(/send prompt/i)).not.toBeInTheDocument();
+    const sendBtn = screen.getByRole("button", { name: /send message/i });
+    expect(sendBtn.textContent?.trim()).toBe("");
+    expect(sendBtn.querySelector("svg")).not.toBeNull();
+
+    const chatInput = screen.getByRole("textbox", {
+      name: /message assistant/i,
+    }) as HTMLTextAreaElement;
+
+    // Shift+Enter inserts a newline without sending
+    await user.type(chatInput, "Line one{Shift>}{Enter}{/Shift}Line two");
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(chatInput.value).toContain("\n");
+
+    // Plain Enter submits the chat task immediately
+    await user.keyboard("{Enter}");
+
+    expect(
+      await screen.findByText(
+        "I'll help you create that event. I need a few more details.",
+      ),
+    ).toBeInTheDocument();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toBe(
+      "/api/admin/ai/chat",
+    );
+    expect(chatInput.value).toBe("");
   });
 });

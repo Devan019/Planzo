@@ -220,8 +220,8 @@ export function OrganizeEventsWorkspace() {
 
     const targetPage =
       response?.action !== "CANCELLED" &&
-      events.length === 1 &&
-      pagination.page > 1
+        events.length === 1 &&
+        pagination.page > 1
         ? pagination.page - 1
         : pagination.page;
     void loadEventsPage(targetPage, statusFilter);
@@ -270,11 +270,10 @@ export function OrganizeEventsWorkspace() {
           role="tab"
           aria-selected={activeTab === "events"}
           onClick={() => setActiveTab("events")}
-          className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
-            activeTab === "events"
+          className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${activeTab === "events"
               ? "bg-primary text-white"
               : "text-muted hover:bg-surface-muted hover:text-foreground"
-          }`}
+            }`}
         >
           My Events
         </button>
@@ -283,14 +282,14 @@ export function OrganizeEventsWorkspace() {
           role="tab"
           aria-selected={activeTab === "categories"}
           onClick={() => setActiveTab("categories")}
-          className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
-            activeTab === "categories"
+          className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${activeTab === "categories"
               ? "bg-primary text-white"
               : "text-muted hover:bg-surface-muted hover:text-foreground"
-          }`}
+            }`}
         >
           Manage Categories
         </button>
+
       </div>
 
       {activeTab === "categories" ? (
@@ -310,11 +309,10 @@ export function OrganizeEventsWorkspace() {
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => handleStatusTabChange(tab)}
-                  className={`rounded-xl px-4 py-2 font-mono text-xs font-medium uppercase tracking-wider transition-colors ${
-                    isActive
+                  className={`rounded-xl px-4 py-2 font-mono text-xs font-medium uppercase tracking-wider transition-colors ${isActive
                       ? "bg-primary text-white"
                       : "border border-border bg-surface-muted/60 text-muted hover:bg-surface-muted hover:text-foreground"
-                  }`}
+                    }`}
                 >
                   {tab}
                 </button>
