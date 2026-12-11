@@ -4,8 +4,11 @@ import type {
   EventVisibility,
 } from "@/lib/events/constants";
 import type {
+  SerializedBooking,
+  SerializedBookingWithDetails,
   SerializedEvent,
   SerializedEventCategory,
+  SerializedTicket,
 } from "@/lib/events/serialize";
 import type {
   EventSortField,
@@ -30,6 +33,31 @@ export interface CategoriesListResponse {
 export interface CategoryMutationResponse {
   category: SerializedEventCategory;
   message?: string;
+}
+
+export interface BookEventResponse {
+  booking: SerializedBooking;
+  tickets: SerializedTicket[];
+  event: {
+    id: string;
+    availableSpots: number;
+    totalSpots: number;
+  };
+}
+
+export interface MyBookingsResponse {
+  bookings: SerializedBookingWithDetails[];
+}
+
+export interface CancelBookingResponse {
+  message: string;
+  restoredSeats: number;
+  booking: SerializedBooking;
+  event: {
+    id: string;
+    availableSpots: number;
+    totalSpots: number;
+  };
 }
 
 export interface CreateCategoryPayload {
@@ -399,5 +427,60 @@ export async function deleteEventCategory(
   return parseApiResponse<CategoryMutationResponse>(
     response,
     "Unable to delete event category.",
+  );
+}
+
+/**
+ * Books tickets for an event via POST /api/events/:id/book.
+ */
+export async function bookEvent(
+  eventId: string,
+  tickets: number,
+): Promise<BookEventResponse> {
+  const response = await fetch(
+    `/api/events/${encodeURIComponent(eventId)}/book`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tickets }),
+    },
+  );
+
+  return parseApiResponse<BookEventResponse>(
+    response,
+    "Unable to book tickets right now.",
+  );
+}
+
+/**
+ * Retrieves the authenticated user's bookings via GET /api/bookings/me.
+ */
+export async function fetchMyBookings(): Promise<MyBookingsResponse> {
+  const response = await fetch("/api/bookings/me", {
+    method: "GET",
+  });
+
+  return parseApiResponse<MyBookingsResponse>(
+    response,
+    "Unable to load your bookings.",
+  );
+}
+
+/**
+ * Cancels an eligible booking via POST /api/bookings/:id/cancel.
+ */
+export async function cancelBooking(
+  bookingId: string,
+): Promise<CancelBookingResponse> {
+  const response = await fetch(
+    `/api/bookings/${encodeURIComponent(bookingId)}/cancel`,
+    {
+      method: "POST",
+    },
+  );
+
+  return parseApiResponse<CancelBookingResponse>(
+    response,
+    "Unable to cancel booking right now.",
   );
 }

@@ -608,13 +608,13 @@ describe("POST /api/events/:id/book", () => {
     expect(ticketsStore.size).toBe(2);
   });
 
-  it("12. Preserves ticket price at booking time in totalAmount, defaults status to PENDING, ignores client userId, and rejects past/unpublished events", async () => {
+  it("12. Preserves ticket price at booking time in totalAmount, sets status to CONFIRMED, ignores client userId, and rejects past/unpublished events", async () => {
     const response = await POST(
       createBookRequest(EVENT_ID, {
         tickets: 3,
         userId: "spoofed_user_999",
         totalAmount: 0,
-        status: "CONFIRMED",
+        status: "PENDING",
       }),
       createContext(EVENT_ID),
     );
@@ -626,9 +626,13 @@ describe("POST /api/events/:id/book", () => {
       eventId: EVENT_ID,
       totalTickets: 3,
       totalAmount: 1500,
-      status: "PENDING",
+      status: "CONFIRMED",
     });
-    expect(payload.tickets?.every((t) => (t as { status?: string }).status === "PENDING")).toBe(true);
+    expect(
+      payload.tickets?.every(
+        (t) => (t as { status?: string }).status === "CONFIRMED",
+      ),
+    ).toBe(true);
 
     // Past event must be rejected with 400
     const target = eventsStore.get(EVENT_ID)!;

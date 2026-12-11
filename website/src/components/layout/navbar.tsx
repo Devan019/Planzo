@@ -71,6 +71,13 @@ function NavLinks({
           >
             Events
           </Link>
+          <Link
+            href="/bookings"
+            onClick={onNavigate}
+            className={getNavLinkClasses(pathname.startsWith("/bookings"))}
+          >
+            My Bookings
+          </Link>
           <span
             className={`inline-flex items-center rounded-xl border border-border bg-surface text-sm font-medium text-foreground ${
               isMobile ? "px-3.5 py-2" : "px-3 py-1.5"

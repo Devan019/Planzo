@@ -2,6 +2,7 @@ import mongoose, { isValidObjectId } from "mongoose";
 import { NextResponse } from "next/server";
 import { requireAuth, UnauthorizedError } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/mongoose";
+import { supportsMongoTransactions } from "@/lib/db/transactions";
 import { extractMongooseValidationErrors } from "@/lib/events/errors";
 import {
   type SerializableBooking,
@@ -19,6 +20,8 @@ interface RouteContext {
  * POST /api/bookings/:id/cancel
  * Authenticated owner-only endpoint to atomically cancel a booking,
  * mark associated tickets as CANCELLED, and restore event available seats.
+ * Uses MongoDB transactions on replica sets/mongos and atomic status transition
+ * with compensating rollback on standalone mongod.
  */
 export async function POST(
   _request: Request,
@@ -53,6 +56,9 @@ export async function POST(
   }
 
   let session: mongoose.ClientSession | null = null;
+  let previousBookingStatusWithoutTx: string | null = null;
+  let updatedTicketsWithoutTx = false;
+
   try {
     await connectToDatabase();
 
@@ -104,8 +110,11 @@ export async function POST(
       );
     }
 
-    session = await mongoose.startSession();
-    session.startTransaction();
+    const useTransaction = await supportsMongoTransactions();
+    if (useTransaction) {
+      session = await mongoose.startSession();
+      session.startTransaction();
+    }
 
     const updatedBooking = await Booking.findOneAndUpdate(
       {
@@ -114,38 +123,65 @@ export async function POST(
         status: { $in: ["PENDING", "CONFIRMED"] },
       },
       { $set: { status: "CANCELLED" } },
-      { new: true, session },
+      session ? { new: true, session } : { new: true },
     );
 
     if (!updatedBooking) {
-      await session.abortTransaction();
+      if (session) {
+        await session.abortTransaction();
+      }
       return NextResponse.json(
         { error: "Booking can no longer be cancelled." },
         { status: 409 },
       );
     }
 
+    if (!session) {
+      previousBookingStatusWithoutTx = existingBooking.status;
+    }
+
     await Ticket.updateMany(
       { bookingId: id },
       { $set: { status: "CANCELLED" } },
-      { session },
+      session ? { session } : {},
     );
+
+    if (!session) {
+      updatedTicketsWithoutTx = true;
+    }
 
     const updatedEvent = await Event.findOneAndUpdate(
       { _id: updatedBooking.eventId.toString() },
       { $inc: { availableSpots: updatedBooking.totalTickets } },
-      { new: true, session },
+      session ? { new: true, session } : { new: true },
     );
 
     if (!updatedEvent) {
-      await session.abortTransaction();
+      if (session) {
+        await session.abortTransaction();
+      } else {
+        if (updatedTicketsWithoutTx && previousBookingStatusWithoutTx) {
+          await Ticket.updateMany(
+            { bookingId: id },
+            { $set: { status: previousBookingStatusWithoutTx } },
+          ).catch(() => {});
+        }
+        if (previousBookingStatusWithoutTx) {
+          await Booking.findOneAndUpdate(
+            { _id: id },
+            { $set: { status: previousBookingStatusWithoutTx } },
+          ).catch(() => {});
+        }
+      }
       return NextResponse.json(
         { error: "Associated event not found." },
         { status: 404 },
       );
     }
 
-    await session.commitTransaction();
+    if (session) {
+      await session.commitTransaction();
+    }
 
     return NextResponse.json(
       {
@@ -165,6 +201,19 @@ export async function POST(
   } catch (error: unknown) {
     if (session) {
       await session.abortTransaction().catch(() => {});
+    } else {
+      if (updatedTicketsWithoutTx && previousBookingStatusWithoutTx) {
+        await Ticket.updateMany(
+          { bookingId: id },
+          { $set: { status: previousBookingStatusWithoutTx } },
+        ).catch(() => {});
+      }
+      if (previousBookingStatusWithoutTx) {
+        await Booking.findOneAndUpdate(
+          { _id: id },
+          { $set: { status: previousBookingStatusWithoutTx } },
+        ).catch(() => {});
+      }
     }
 
     const validationErrors = extractMongooseValidationErrors(error);

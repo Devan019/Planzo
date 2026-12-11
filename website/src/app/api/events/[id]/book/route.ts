@@ -2,6 +2,7 @@ import mongoose, { isValidObjectId } from "mongoose";
 import { NextResponse } from "next/server";
 import { requireAuth, UnauthorizedError } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/mongoose";
+import { supportsMongoTransactions } from "@/lib/db/transactions";
 import { generateTicketCode } from "@/lib/events/code";
 import { DEFAULT_CURRENCY } from "@/lib/events/constants";
 import {
@@ -25,7 +26,9 @@ interface RouteContext {
 
 /**
  * POST /api/events/:id/book
- * Authenticated endpoint to book event tickets atomically within a database transaction.
+ * Authenticated endpoint to book event tickets atomically.
+ * Uses MongoDB multi-document transactions on replica sets/mongos, and atomic
+ * single-document seat reservation with compensating rollback on standalone mongod.
  */
 export async function POST(
   request: Request,
@@ -80,6 +83,9 @@ export async function POST(
   const { tickets } = validation.data;
 
   let session: mongoose.ClientSession | null = null;
+  let reservedSeatsWithoutTx = false;
+  let createdBookingWithoutTxId: string | null = null;
+
   try {
     await connectToDatabase();
 
@@ -120,8 +126,11 @@ export async function POST(
       );
     }
 
-    session = await mongoose.startSession();
-    session.startTransaction();
+    const useTransaction = await supportsMongoTransactions();
+    if (useTransaction) {
+      session = await mongoose.startSession();
+      session.startTransaction();
+    }
 
     const updatedEvent = await Event.findOneAndUpdate(
       {
@@ -130,11 +139,13 @@ export async function POST(
         availableSpots: { $gte: tickets },
       },
       { $inc: { availableSpots: -tickets } },
-      { new: true, session },
+      session ? { new: true, session } : { new: true },
     );
 
     if (!updatedEvent) {
-      await session.abortTransaction();
+      if (session) {
+        await session.abortTransaction();
+      }
       return NextResponse.json(
         {
           error: "Insufficient available spots for this event.",
@@ -142,6 +153,10 @@ export async function POST(
         },
         { status: 409 },
       );
+    }
+
+    if (!session) {
+      reservedSeatsWithoutTx = true;
     }
 
     const totalAmount =
@@ -155,11 +170,15 @@ export async function POST(
           totalTickets: tickets,
           totalAmount,
           currency: DEFAULT_CURRENCY,
-          status: "PENDING",
+          status: "CONFIRMED",
         },
       ],
-      { session },
+      session ? { session } : {},
     );
+
+    if (!session) {
+      createdBookingWithoutTxId = createdBooking._id.toString();
+    }
 
     const uniqueCodes = new Set<string>();
     while (uniqueCodes.size < tickets) {
@@ -171,12 +190,17 @@ export async function POST(
       eventId: id,
       userId,
       ticketCode,
-      status: "PENDING" as const,
+      status: "CONFIRMED" as const,
     }));
 
-    const createdTickets = await Ticket.insertMany(ticketDocs, { session });
+    const createdTickets = await Ticket.insertMany(
+      ticketDocs,
+      session ? { session } : {},
+    );
 
-    await session.commitTransaction();
+    if (session) {
+      await session.commitTransaction();
+    }
 
     return NextResponse.json(
       {
@@ -197,6 +221,18 @@ export async function POST(
   } catch (error: unknown) {
     if (session) {
       await session.abortTransaction().catch(() => {});
+    } else {
+      if (createdBookingWithoutTxId) {
+        await Booking.deleteOne({ _id: createdBookingWithoutTxId }).catch(
+          () => {},
+        );
+      }
+      if (reservedSeatsWithoutTx) {
+        await Event.findOneAndUpdate(
+          { _id: id },
+          { $inc: { availableSpots: tickets } },
+        ).catch(() => {});
+      }
     }
 
     if (isDuplicateKeyError(error)) {

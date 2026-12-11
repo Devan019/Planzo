@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  bookEvent,
+  cancelBooking,
   createEvent,
   createEventCategory,
   deleteEvent,
@@ -7,6 +9,7 @@ import {
   EventApiError,
   fetchEventCategories,
   fetchEvents,
+  fetchMyBookings,
   fetchOrganizeEvents,
   searchEvents,
   updateEvent,
@@ -225,6 +228,53 @@ describe("events API client", () => {
     await expect(deleteEvent("evt-1")).rejects.toMatchObject({
       status: 403,
       message: "Forbidden: Admin access is required.",
+    });
+  });
+
+  it("supports booking, fetching my bookings, and cancelling bookings via API client", async () => {
+    vi.mocked(globalThis.fetch)
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            booking: { id: "bk_1", totalTickets: 2, totalAmount: 1000, status: "PENDING" },
+            tickets: [],
+            event: { id: "evt_1", availableSpots: 8, totalSpots: 10 },
+          }),
+          { status: 201 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ bookings: [] }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            message: "Cancelled",
+            restoredSeats: 2,
+            booking: { id: "bk_1", status: "CANCELLED" },
+            event: { id: "evt_1", availableSpots: 10, totalSpots: 10 },
+          }),
+          { status: 200 },
+        ),
+      );
+
+    await bookEvent("evt_1", 2);
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "/api/events/evt_1/book",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ tickets: 2 }),
+      }),
+    );
+
+    await fetchMyBookings();
+    expect(globalThis.fetch).toHaveBeenCalledWith("/api/bookings/me", {
+      method: "GET",
+    });
+
+    await cancelBooking("bk_1");
+    expect(globalThis.fetch).toHaveBeenCalledWith("/api/bookings/bk_1/cancel", {
+      method: "POST",
     });
   });
 });

@@ -98,6 +98,10 @@ describe("Navbar", () => {
       "href",
       "/events",
     );
+    expect(screen.getByRole("link", { name: /my bookings/i })).toHaveAttribute(
+      "href",
+      "/bookings",
+    );
     expect(screen.getByText("Alex Rivera")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /logout/i })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /login/i })).not.toBeInTheDocument();

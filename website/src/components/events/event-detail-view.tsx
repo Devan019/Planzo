@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { EventBookingPanel } from "@/components/events/event-booking-panel";
 import { StatusBadge, type StatusVariant } from "@/components/ui/status-badge";
 import { EventApiError, fetchEventById } from "@/lib/events/client";
 import { DEFAULT_CURRENCY } from "@/lib/events/constants";
@@ -9,6 +10,7 @@ import type { SerializedEvent } from "@/lib/events/serialize";
 
 export interface EventDetailViewProps {
   eventId: string;
+  isAuthenticated?: boolean;
 }
 
 const STATUS_BADGE_VARIANTS: Record<string, StatusVariant> = {
@@ -41,7 +43,10 @@ function formatDate(value: string): string {
   }).format(parsed);
 }
 
-export function EventDetailView({ eventId }: EventDetailViewProps) {
+export function EventDetailView({
+  eventId,
+  isAuthenticated = true,
+}: EventDetailViewProps) {
   const [event, setEvent] = useState<SerializedEvent | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -203,7 +208,7 @@ export function EventDetailView({ eventId }: EventDetailViewProps) {
               <dt className="font-mono text-xs uppercase tracking-wider text-muted">
                 Online Meeting URL
               </dt>
-              <dd className="mt-1 text-sm text-primary break-all">
+              <dd className="mt-1 break-all text-sm text-primary">
                 <a
                   href={event.onlineMeetingUrl}
                   target="_blank"
@@ -216,6 +221,16 @@ export function EventDetailView({ eventId }: EventDetailViewProps) {
             </div>
           ) : null}
         </dl>
+
+        <EventBookingPanel
+          event={event}
+          isAuthenticated={isAuthenticated}
+          onBookingSuccess={(updatedAvailableSpots) =>
+            setEvent((prev) =>
+              prev ? { ...prev, availableSpots: updatedAvailableSpots } : prev,
+            )
+          }
+        />
 
         {event.termsAndConditions || event.cancellationPolicy ? (
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -242,12 +257,18 @@ export function EventDetailView({ eventId }: EventDetailViewProps) {
           </div>
         ) : null}
 
-        <div className="mt-8 border-t border-border pt-5">
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
           <Link
             href="/events"
             className="rounded-xl border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface-muted"
           >
             Back to Events
+          </Link>
+          <Link
+            href="/bookings"
+            className="text-sm font-medium text-primary transition-colors hover:text-primary-hover"
+          >
+            My Bookings
           </Link>
         </div>
       </div>
