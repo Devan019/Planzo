@@ -3,7 +3,11 @@
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { AdminAiAssistant } from "@/components/admin/admin-ai-assistant";
+import {
+  AdminAiAssistant,
+  type AdminAiChatSessionState,
+  INITIAL_ADMIN_AI_CHAT_STATE,
+} from "@/components/admin/admin-ai-assistant";
 
 const HIDDEN_AGENT_ROUTES = new Set([
   "/",
@@ -20,6 +24,9 @@ export function AdminAiAgentLauncher() {
   const { data: session, status } = useSession();
   const pathname = usePathname() || "/";
   const [isOpen, setIsOpen] = useState(false);
+  const [chatSession, setChatSession] = useState<AdminAiChatSessionState>(
+    INITIAL_ADMIN_AI_CHAT_STATE,
+  );
 
   const isAdmin =
     status === "authenticated" &&
@@ -61,7 +68,11 @@ export function AdminAiAgentLauncher() {
           </div>
 
           <div className="overflow-y-auto p-5">
-            <AdminAiAssistant variant="panel" />
+            <AdminAiAssistant
+              variant="panel"
+              sessionState={chatSession}
+              onSessionStateChange={setChatSession}
+            />
           </div>
         </aside>
       ) : null}

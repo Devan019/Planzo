@@ -1,6 +1,13 @@
 "use client";
 
-import { type FormEvent, type KeyboardEvent, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type FormEvent,
+  type KeyboardEvent,
+  type SetStateAction,
+  useRef,
+  useState,
+} from "react";
 import { dispatchAdminDataChangedEvent } from "@/lib/admin/ai-events";
 
 interface PreviewToolCallPayload {
@@ -35,7 +42,7 @@ interface ExecutedLookupTool {
   error?: string;
 }
 
-interface ChatMessage {
+export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string | null;
@@ -43,9 +50,25 @@ interface ChatMessage {
   executedTools?: ExecutedLookupTool[];
 }
 
+export interface AdminAiChatSessionState {
+  prompt: string;
+  isSubmitting: boolean;
+  chatError: string | null;
+  messages: ChatMessage[];
+}
+
+export const INITIAL_ADMIN_AI_CHAT_STATE: AdminAiChatSessionState = {
+  prompt: "",
+  isSubmitting: false,
+  chatError: null,
+  messages: [],
+};
+
 export interface AdminAiAssistantProps {
   onActionExecuted?: () => void;
   variant?: "embedded" | "panel";
+  sessionState?: AdminAiChatSessionState;
+  onSessionStateChange?: Dispatch<SetStateAction<AdminAiChatSessionState>>;
 }
 
 export const ADMIN_SUGGESTED_ACTIONS: ReadonlyArray<{
@@ -119,19 +142,55 @@ function updateActionInMessages(
 export function AdminAiAssistant({
   onActionExecuted,
   variant = "embedded",
+  sessionState,
+  onSessionStateChange,
 }: AdminAiAssistantProps) {
-  const [prompt, setPrompt] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [chatError, setChatError] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [internalChatState, setInternalChatState] =
+    useState<AdminAiChatSessionState>(INITIAL_ADMIN_AI_CHAT_STATE);
+
+  const chatState = sessionState ?? internalChatState;
+  const setChatState = onSessionStateChange ?? setInternalChatState;
+  const { prompt, isSubmitting, chatError, messages } = chatState;
+
+  const setPrompt = (value: SetStateAction<string>) =>
+    setChatState((prev) => ({
+      ...prev,
+      prompt: typeof value === "function" ? value(prev.prompt) : value,
+    }));
+
+  const setIsSubmitting = (value: SetStateAction<boolean>) =>
+    setChatState((prev) => ({
+      ...prev,
+      isSubmitting:
+        typeof value === "function" ? value(prev.isSubmitting) : value,
+    }));
+
+  const setChatError = (value: SetStateAction<string | null>) =>
+    setChatState((prev) => ({
+      ...prev,
+      chatError: typeof value === "function" ? value(prev.chatError) : value,
+    }));
+
+  const setMessages = (value: SetStateAction<ChatMessage[]>) =>
+    setChatState((prev) => ({
+      ...prev,
+      messages: typeof value === "function" ? value(prev.messages) : value,
+    }));
 
   const messageCounterRef = useRef(0);
   const promptInputRef = useRef<HTMLTextAreaElement | null>(null);
   const inFlightConfirmIdsRef = useRef<Set<string>>(new Set());
 
   function nextMessageId(prefix: string): string {
+    if (
+      typeof crypto !== "undefined" &&
+      typeof crypto.randomUUID === "function"
+    ) {
+      return `${prefix}-${crypto.randomUUID()}`;
+    }
+
     messageCounterRef.current += 1;
-    return `${prefix}-${messageCounterRef.current}`;
+    return `${prefix}-${Date.now()}-${messageCounterRef.current}`;
   }
 
   function handleSuggestionClick(suggestionPrompt: string) {
@@ -141,9 +200,12 @@ export function AdminAiAssistant({
   }
 
   function handleResetConversation() {
-    setMessages([]);
-    setChatError(null);
-    setPrompt("");
+    setChatState((prev) => ({
+      ...prev,
+      messages: [],
+      chatError: null,
+      prompt: "",
+    }));
     promptInputRef.current?.focus();
   }
 
