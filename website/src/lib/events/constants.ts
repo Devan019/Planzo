@@ -15,6 +15,15 @@ export const EVENT_VISIBILITIES = ["PUBLIC", "PRIVATE"] as const;
 
 export type EventVisibility = (typeof EVENT_VISIBILITIES)[number];
 
+export const TICKET_STATUSES = [
+  "PENDING",
+  "CONFIRMED",
+  "CANCELLED",
+  "EXPIRED",
+] as const;
+
+export type TicketStatus = (typeof TICKET_STATUSES)[number];
+
 export const DEFAULT_CURRENCY = "INR" as const;
 
 export const SUPPORTED_CURRENCIES = ["INR"] as const;

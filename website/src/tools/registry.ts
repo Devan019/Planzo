@@ -1,4 +1,11 @@
+import { getBookingStatisticsTool } from "@/tools/bookings/get-booking-statistics.tool";
+import { getEventAttendeesTool } from "@/tools/bookings/get-event-attendees.tool";
 import { createEventTool } from "@/tools/events/create-event.tool";
+import { deleteEventTool } from "@/tools/events/delete-event.tool";
+import { findEventsTool } from "@/tools/events/find-events.tool";
+import { manageEventAvailabilityTool } from "@/tools/events/manage-event-availability.tool";
+import { manageEventCapacityTool } from "@/tools/events/manage-event-capacity.tool";
+import { updateEventTool } from "@/tools/events/update-event.tool";
 import { type AdminTool, ToolExecutionError } from "@/tools/types";
 
 /**
@@ -58,4 +65,12 @@ export function createToolRegistry(
   return registry;
 }
 
-export const adminToolRegistry = new ToolRegistry().register(createEventTool);
+export const adminToolRegistry = new ToolRegistry()
+  .register(createEventTool)
+  .register(findEventsTool)
+  .register(updateEventTool)
+  .register(deleteEventTool)
+  .register(manageEventCapacityTool)
+  .register(manageEventAvailabilityTool)
+  .register(getBookingStatisticsTool)
+  .register(getEventAttendeesTool);

@@ -86,6 +86,7 @@ interface GroqAdapterInstance {
     systemPrompt?: string;
     history?: Array<{ role: "user" | "assistant"; content: string }>;
     contextNote?: string;
+    toolMessages?: Array<Record<string, unknown>>;
   }): Promise<GroqAdapterPromptResult>;
 }
 
@@ -675,5 +676,64 @@ describe("GroqAdapter unit contract (RED)", () => {
     expect(sentPayload.messages[0]?.content).toContain(
       "Active EventCategory IDs: Music: 6758c0010000000000000001",
     );
+    expect(sentPayload.messages[0]?.content).toMatch(/find_events first/i);
+    expect(sentPayload.messages[0]?.content).toMatch(/up to 5 tool calls/i);
+  });
+
+  it("forwards chained assistant tool_calls and tool results when toolMessages are provided", async () => {
+    const { GroqAdapter } = await loadGroqAdapterModule();
+    const registry = createToolRegistry().register(createEventTool);
+    const adapter = new GroqAdapter!({
+      registry,
+      client: createMockGroqClient(),
+    });
+
+    mockChatCompletionsCreate.mockResolvedValueOnce({
+      choices: [
+        {
+          message: {
+            role: "assistant",
+            content: "Found event EVT-2026-001.",
+          },
+        },
+      ],
+    });
+
+    const result = await adapter.sendAdminPrompt({
+      prompt: "Check Winter Summit",
+      toolMessages: [
+        {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            {
+              id: "call_1",
+              type: "function",
+              function: {
+                name: "find_events",
+                arguments: '{"title":"Winter Summit"}',
+              },
+            },
+          ],
+        },
+        {
+          role: "tool",
+          tool_call_id: "call_1",
+          content: '{"ok":true,"data":{"events":[]}}',
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const sentPayload = mockChatCompletionsCreate.mock.calls[0]?.[0] as {
+      messages: Array<Record<string, unknown>>;
+    };
+    expect(sentPayload.messages).toHaveLength(4);
+    expect(sentPayload.messages[2]?.role).toBe("assistant");
+    expect(sentPayload.messages[3]).toEqual({
+      role: "tool",
+      tool_call_id: "call_1",
+      content: '{"ok":true,"data":{"events":[]}}',
+    });
   });
 });

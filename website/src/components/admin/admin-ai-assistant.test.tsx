@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_CURRENCY } from "@/lib/events/constants";
+import { PLANZO_ADMIN_DATA_CHANGED_EVENT } from "@/lib/admin/ai-events";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -187,6 +188,11 @@ describe("AdminAiAssistant UI workflow (RED)", () => {
       );
 
     const user = userEvent.setup();
+    const dataChangedListener = vi.fn();
+    window.addEventListener(
+      PLANZO_ADMIN_DATA_CHANGED_EVENT,
+      dataChangedListener,
+    );
     render(<Assistant />);
 
     await user.type(
@@ -209,13 +215,19 @@ describe("AdminAiAssistant UI workflow (RED)", () => {
     // Cancel second action without calling /api/admin/ai/confirm
     await user.click(cancelButtons[1]);
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(dataChangedListener).not.toHaveBeenCalled();
     expect(screen.getByText(/cancelled|dismissed/i)).toBeInTheDocument();
 
-    // Confirm first action -> calls /api/admin/ai/confirm
+    // Confirm first action -> calls /api/admin/ai/confirm and notifies listeners
     await user.click(confirmButtons[0]);
 
     expect(await screen.findByText(/EVT-2026-AI0001/i)).toBeInTheDocument();
     expect(screen.getByText(/DRAFT/i)).toBeInTheDocument();
+    expect(dataChangedListener).toHaveBeenCalledTimes(1);
+    window.removeEventListener(
+      PLANZO_ADMIN_DATA_CHANGED_EVENT,
+      dataChangedListener,
+    );
 
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
     expect(String(vi.mocked(globalThis.fetch).mock.calls[1]?.[0])).toBe(

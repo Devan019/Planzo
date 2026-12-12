@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, type KeyboardEvent, useRef, useState } from "react";
+import { dispatchAdminDataChangedEvent } from "@/lib/admin/ai-events";
 
 interface PreviewToolCallPayload {
   id: string;
@@ -27,11 +28,19 @@ interface ProposedToolAction extends PreviewToolCallPayload {
   error?: string | null;
 }
 
+interface ExecutedLookupTool {
+  id: string;
+  name: string;
+  ok: boolean;
+  error?: string;
+}
+
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string | null;
   actions: ProposedToolAction[];
+  executedTools?: ExecutedLookupTool[];
 }
 
 export interface AdminAiAssistantProps {
@@ -184,6 +193,7 @@ export function AdminAiAssistant({
       const payload = (await response.json()) as {
         content?: string | null;
         toolCalls?: PreviewToolCallPayload[];
+        executedTools?: ExecutedLookupTool[];
         error?: string;
         errors?: Record<string, string>;
       };
@@ -205,6 +215,9 @@ export function AdminAiAssistant({
           ? payload.content
           : null;
       const calls = Array.isArray(payload.toolCalls) ? payload.toolCalls : [];
+      const executedTools = Array.isArray(payload.executedTools)
+        ? payload.executedTools
+        : [];
 
       setMessages((prev) => [
         ...prev,
@@ -212,6 +225,7 @@ export function AdminAiAssistant({
           id: nextMessageId("assistant"),
           role: "assistant",
           content,
+          executedTools,
           actions: calls.map((call) => ({
             id: call.id,
             name: call.name,
@@ -323,6 +337,10 @@ export function AdminAiAssistant({
           error: null,
         })),
       );
+      dispatchAdminDataChangedEvent({
+        toolName: targetAction.name,
+        result: payload.result,
+      });
       onActionExecuted?.();
     } catch {
       setMessages((prev) =>
@@ -410,6 +428,13 @@ export function AdminAiAssistant({
 
           return (
             <div key={message.id} className="flex flex-col gap-3">
+              {message.executedTools && message.executedTools.length > 0 ? (
+                <p className="font-mono text-[11px] text-muted">
+                  Looked up via{" "}
+                  {message.executedTools.map((tool) => tool.name).join(" → ")}
+                </p>
+              ) : null}
+
               {message.content ? (
                 <div className="max-w-[92%] rounded-2xl rounded-bl-sm border border-border bg-surface-muted/70 px-4 py-3 text-sm text-foreground">
                   <p className="whitespace-pre-wrap">{message.content}</p>

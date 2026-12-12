@@ -1,13 +1,10 @@
 import { Schema, model, models, type Model, type Types } from "mongoose";
+import {
+  TICKET_STATUSES,
+  type TicketStatus,
+} from "@/lib/events/constants";
 
-export const TICKET_STATUSES = [
-  "PENDING",
-  "CONFIRMED",
-  "CANCELLED",
-  "EXPIRED",
-] as const;
-
-export type TicketStatus = (typeof TICKET_STATUSES)[number];
+export { TICKET_STATUSES, type TicketStatus };
 
 export interface ITicket {
   bookingId: Types.ObjectId | string;

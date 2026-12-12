@@ -525,4 +525,212 @@ describe("Admin AI API workflow: Prompt -> GroqAdapter -> Preview -> Confirmatio
       expect(errBody.errors?.categoryId).toMatch(/does not exist/i);
     });
   });
+
+  describe("Multi-step tool chaining (lookup IDs first, max 5 tools per prompt)", () => {
+    it("chains find_events lookup automatically before proposing a confirmation-gated update_event action", async () => {
+      const { POST: chatPOST } = await loadChatRoute();
+      expect(chatPOST).toBeDefined();
+
+      const foundEventId = "6758c0010000000000000888";
+
+      // Step 1: Groq calls find_events because user didn't pass an ObjectId
+      mockSendAdminPrompt
+        .mockResolvedValueOnce({
+          ok: true,
+          model: "openai/gpt-oss-20b",
+          content: null,
+          toolCalls: [
+            {
+              id: "call_find_1",
+              name: "find_events",
+              arguments: { title: "Planzo Winter Summit" },
+            },
+          ],
+        })
+        // Step 2: After receiving find_events result, Groq proposes update_event
+        .mockResolvedValueOnce({
+          ok: true,
+          model: "openai/gpt-oss-20b",
+          content: "Please confirm updating ticket price to 999 INR.",
+          toolCalls: [
+            {
+              id: "call_update_1",
+              name: "update_event",
+              arguments: {
+                eventId: foundEventId,
+                amount: 999,
+              },
+            },
+          ],
+        });
+
+      mockExecuteTool.mockResolvedValueOnce({
+        ok: true,
+        toolName: "find_events",
+        data: {
+          events: [
+            {
+              id: foundEventId,
+              title: "Planzo Winter Summit",
+              eventCode: "EVT-2026-WINTER",
+              status: "PUBLISHED",
+            },
+          ],
+          pagination: { total: 1, page: 1, limit: 10 },
+        },
+      });
+
+      const response = await chatPOST!(
+        jsonRequest("http://localhost:3000/api/admin/ai/chat", {
+          prompt: "Update Planzo Winter Summit ticket price to 999 INR.",
+        }),
+      );
+
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as {
+        content: string | null;
+        executedTools: Array<{ id: string; name: string; ok: boolean }>;
+        toolCalls: Array<{
+          id: string;
+          name: string;
+          arguments: Record<string, unknown>;
+          confirmationToken: string;
+        }>;
+      };
+
+      // Only read-only find_events executed automatically; update_event waits for confirmation
+      expect(mockExecuteTool).toHaveBeenCalledTimes(1);
+      expect(mockExecuteTool).toHaveBeenCalledWith(
+        expect.objectContaining({
+          toolName: "find_events",
+          args: { title: "Planzo Winter Summit" },
+          context: expect.objectContaining({
+            adminId: ADMIN_ID,
+            adminRole: "admin",
+          }),
+        }),
+      );
+      expect(body.executedTools).toEqual([
+        { id: "call_find_1", name: "find_events", ok: true },
+      ]);
+      expect(body.toolCalls).toHaveLength(1);
+      expect(body.toolCalls[0]).toMatchObject({
+        id: "call_update_1",
+        name: "update_event",
+        arguments: { eventId: foundEventId, amount: 999 },
+        confirmationToken: expect.any(String),
+      });
+    });
+
+    it("chains multiple read-only tools and stops at the maximum of 5 tool calls per prompt", async () => {
+      const { POST: chatPOST } = await loadChatRoute();
+      expect(chatPOST).toBeDefined();
+
+      const foundEventId = "6758c0010000000000000889";
+
+      mockSendAdminPrompt
+        .mockResolvedValueOnce({
+          ok: true,
+          model: "openai/gpt-oss-20b",
+          content: null,
+          toolCalls: [
+            {
+              id: "call_find_stats_1",
+              name: "find_events",
+              arguments: { title: "AI Conference" },
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          model: "openai/gpt-oss-20b",
+          content: null,
+          toolCalls: [
+            {
+              id: "call_stats_2",
+              name: "get_booking_statistics",
+              arguments: { eventId: foundEventId },
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          model: "openai/gpt-oss-20b",
+          content: "AI Conference has 25 confirmed bookings and 75 spots left.",
+          toolCalls: [],
+        });
+
+      mockExecuteTool
+        .mockResolvedValueOnce({
+          ok: true,
+          toolName: "find_events",
+          data: { events: [{ id: foundEventId, title: "AI Conference" }] },
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          toolName: "get_booking_statistics",
+          data: { totalBookings: 25, confirmedBookings: 25, availableSpots: 75 },
+        });
+
+      const statsRes = await chatPOST!(
+        jsonRequest("http://localhost:3000/api/admin/ai/chat", {
+          prompt: "Show booking statistics for AI Conference",
+        }),
+      );
+      expect(statsRes.status).toBe(200);
+      const statsBody = (await statsRes.json()) as {
+        content: string;
+        toolCalls: unknown[];
+        executedTools: Array<{ name: string }>;
+      };
+      expect(statsBody.content).toContain("25 confirmed bookings");
+      expect(statsBody.toolCalls).toEqual([]);
+      expect(statsBody.executedTools.map((t) => t.name)).toEqual([
+        "find_events",
+        "get_booking_statistics",
+      ]);
+
+      // Enforce max 5 tool calls per prompt limit
+      vi.clearAllMocks();
+      mockAuth.mockResolvedValue({
+        user: {
+          id: ADMIN_ID,
+          name: "Admin User",
+          email: "admin@planzo.test",
+          role: "admin",
+        },
+        expires: new Date(Date.now() + 3600_000).toISOString(),
+      });
+
+      for (let i = 1; i <= 6; i++) {
+        mockSendAdminPrompt.mockResolvedValueOnce({
+          ok: true,
+          model: "openai/gpt-oss-20b",
+          content: null,
+          toolCalls: [
+            {
+              id: `call_loop_${i}`,
+              name: "find_events",
+              arguments: { title: `Loop ${i}` },
+            },
+          ],
+        });
+      }
+      mockExecuteTool.mockResolvedValue({
+        ok: true,
+        toolName: "find_events",
+        data: { events: [] },
+      });
+
+      const limitRes = await chatPOST!(
+        jsonRequest("http://localhost:3000/api/admin/ai/chat", {
+          prompt: "Keep searching indefinitely",
+        }),
+      );
+      expect(limitRes.status).toBe(400);
+      const limitBody = (await limitRes.json()) as { code?: string };
+      expect(limitBody.code).toBe("TOOL_CHAIN_LIMIT_EXCEEDED");
+      expect(mockExecuteTool).toHaveBeenCalledTimes(5);
+    });
+  });
 });

@@ -1,7 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OrganizeEventsWorkspace } from "@/components/events/organize-events-workspace";
+import { dispatchAdminDataChangedEvent } from "@/lib/admin/ai-events";
 import type {
   SerializedEvent,
   SerializedEventCategory,
@@ -428,5 +429,57 @@ describe("OrganizeEventsWorkspace", () => {
         /had existing bookings and was cancelled \(2 active booking\(s\) cancelled, history preserved\)/i,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("refreshes organizer events in place without page reload when Admin AI tools update capacity or delete events", async () => {
+    let organizeFetches = 0;
+
+    vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/events/organize")) {
+        organizeFetches += 1;
+        const updatedList =
+          organizeFetches === 1
+            ? [ORGANIZER_EVENTS[0]]
+            : [
+                {
+                  ...ORGANIZER_EVENTS[0],
+                  totalSpots: 180,
+                  availableSpots: 180,
+                },
+              ];
+
+        return jsonResponse({
+          events: updatedList,
+          pagination: {
+            page: 1,
+            limit: 10,
+            total: 1,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPrevPage: false,
+          },
+        });
+      }
+      if (url.startsWith("/api/event-categories")) {
+        return jsonResponse({ categories: ORGANIZER_CATEGORIES });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    render(<OrganizeEventsWorkspace />);
+
+    expect(
+      await screen.findByText("100 / 100 spots"),
+    ).toBeInTheDocument();
+
+    act(() => {
+      dispatchAdminDataChangedEvent({ toolName: "manage_event_capacity" });
+    });
+
+    expect(
+      await screen.findByText("180 / 180 spots"),
+    ).toBeInTheDocument();
+    expect(organizeFetches).toBeGreaterThanOrEqual(2);
   });
 });

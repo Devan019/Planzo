@@ -8,6 +8,10 @@ import { EventCard } from "@/components/events/event-card";
 import { EventFormModal } from "@/components/events/event-form-modal";
 import { EventPagination } from "@/components/events/event-pagination";
 import {
+  type AdminDataChangedDetail,
+  PLANZO_ADMIN_DATA_CHANGED_EVENT,
+} from "@/lib/admin/ai-events";
+import {
   EventApiError,
   type EventMutationResponse,
   fetchOrganizeEvents,
@@ -51,9 +55,15 @@ export function OrganizeEventsWorkspace() {
   );
 
   const loadEventsPage = useCallback(
-    async (page: number, status: StatusFilter) => {
-      setIsLoading(true);
-      setLoadError(null);
+    async (
+      page: number,
+      status: StatusFilter,
+      options: { silent?: boolean } = {},
+    ) => {
+      if (!options.silent) {
+        setIsLoading(true);
+        setLoadError(null);
+      }
 
       try {
         const result = await fetchOrganizeEvents({
@@ -63,16 +73,23 @@ export function OrganizeEventsWorkspace() {
         });
         setEvents(result.events);
         setPagination(result.pagination);
+        if (options.silent) {
+          setLoadError(null);
+        }
       } catch (error: unknown) {
-        if (error instanceof EventApiError) {
-          setLoadError(error.message);
-        } else {
-          setLoadError(
-            "Unable to load your organizer events right now. Please try again.",
-          );
+        if (!options.silent) {
+          if (error instanceof EventApiError) {
+            setLoadError(error.message);
+          } else {
+            setLoadError(
+              "Unable to load your organizer events right now. Please try again.",
+            );
+          }
         }
       } finally {
-        setIsLoading(false);
+        if (!options.silent) {
+          setIsLoading(false);
+        }
       }
     },
     [],
@@ -114,6 +131,49 @@ export function OrganizeEventsWorkspace() {
       isCancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    function handleAdminDataChanged(event: Event) {
+      const customEvent = event as CustomEvent<AdminDataChangedDetail>;
+      const toolName = customEvent.detail?.toolName;
+
+      if (toolName === "create_event") {
+        const nextFilter =
+          statusFilter === "ALL" || statusFilter === "DRAFT"
+            ? statusFilter
+            : "ALL";
+        if (nextFilter !== statusFilter) {
+          setStatusFilter(nextFilter);
+        }
+        void loadEventsPage(1, nextFilter, { silent: true });
+        return;
+      }
+
+      if (
+        toolName === "delete_event" &&
+        events.length === 1 &&
+        pagination.page > 1
+      ) {
+        void loadEventsPage(pagination.page - 1, statusFilter, {
+          silent: true,
+        });
+        return;
+      }
+
+      void loadEventsPage(pagination.page, statusFilter, { silent: true });
+    }
+
+    window.addEventListener(
+      PLANZO_ADMIN_DATA_CHANGED_EVENT,
+      handleAdminDataChanged,
+    );
+    return () => {
+      window.removeEventListener(
+        PLANZO_ADMIN_DATA_CHANGED_EVENT,
+        handleAdminDataChanged,
+      );
+    };
+  }, [loadEventsPage, statusFilter, pagination.page, events.length]);
 
   function handleStatusTabChange(nextStatus: StatusFilter) {
     setActionError(null);
