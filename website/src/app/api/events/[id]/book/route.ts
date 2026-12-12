@@ -26,8 +26,43 @@ interface RouteContext {
 }
 
 /**
+ * Helper to build the exact response payload for an already-completed
+ * idempotent booking (used both for fast-path replay and race-condition collisions).
+ */
+async function buildIdempotentReplayResponse(
+  existingBooking: unknown,
+  eventId: string,
+): Promise<NextResponse> {
+  const bookingDoc = existingBooking as { _id: mongoose.Types.ObjectId } & SerializableBooking;
+  const [existingTickets, currentEvent] = await Promise.all([
+    Ticket.find({ bookingId: bookingDoc._id }),
+    Event.findById(eventId),
+  ]);
+
+  return NextResponse.json(
+    {
+      booking: serializeBooking(bookingDoc),
+      tickets: (existingTickets as unknown as SerializableTicket[]).map(
+        serializeTicket,
+      ),
+      ...(currentEvent
+        ? {
+            event: {
+              id: currentEvent._id.toString(),
+              availableSpots: currentEvent.availableSpots,
+              totalSpots: currentEvent.totalSpots,
+            },
+          }
+        : {}),
+      idempotentReplay: true,
+    },
+    { status: 200 },
+  );
+}
+
+/**
  * POST /api/events/:id/book
- * Authenticated endpoint to book event tickets atomically.
+ * Authenticated endpoint to book event tickets atomically with idempotency support.
  * Uses MongoDB multi-document transactions on replica sets/mongos, and atomic
  * single-document seat reservation with compensating rollback on standalone mongod.
  */
@@ -63,6 +98,18 @@ export async function POST(
     );
   }
 
+  const rawIdempotencyKey = request.headers.get("idempotency-key")?.trim();
+  if (rawIdempotencyKey && rawIdempotencyKey.length > 128) {
+    return NextResponse.json(
+      {
+        error: "Validation failed.",
+        errors: { "idempotency-key": "Idempotency key cannot exceed 128 characters." },
+      },
+      { status: 400 },
+    );
+  }
+  const idempotencyKey = rawIdempotencyKey || undefined;
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();
@@ -89,6 +136,28 @@ export async function POST(
 
   try {
     await connectToDatabase();
+
+    // 1. Idempotency fast-path check: return existing booking if this key was already processed
+    if (idempotencyKey) {
+      const existingIdempotentBooking = await Booking.findOne({
+        userId,
+        idempotencyKey,
+      });
+
+      if (existingIdempotentBooking) {
+        if (existingIdempotentBooking.eventId.toString() !== id) {
+          return NextResponse.json(
+            {
+              error:
+                "This Idempotency-Key was already used for a different event.",
+            },
+            { status: 422 },
+          );
+        }
+
+        return buildIdempotentReplayResponse(existingIdempotentBooking, id);
+      }
+    }
 
     const existingEvent = await Event.findById(id);
     if (!existingEvent) {
@@ -186,6 +255,7 @@ export async function POST(
           totalAmount,
           currency: DEFAULT_CURRENCY,
           status: "CONFIRMED",
+          ...(idempotencyKey ? { idempotencyKey } : {}),
         },
       ],
       session ? { session } : {},
@@ -235,10 +305,10 @@ export async function POST(
       existingEvent.venueAddress,
       existingEvent.city,
       existingEvent.state,
-    ]
-      .filter((part): part is string => typeof part === "string" && part.trim().length > 0);
-    const idempotencyKey =
-      request.headers.get("idempotency-key")?.trim() || undefined;
+    ].filter(
+      (part): part is string =>
+        typeof part === "string" && part.trim().length > 0,
+    );
 
     await sendBookingConfirmationEmails({
       bookingId: serializedBooking.id,
@@ -296,7 +366,32 @@ export async function POST(
       }
     }
 
+    // 2. Concurrent idempotency race-condition handler:
+    // If two identical requests arrived simultaneously, the second hits the
+    // unique index on (userId, idempotencyKey), rolls back its seat decrement,
+    // and returns the winning request's booking cleanly.
     if (isDuplicateKeyError(error)) {
+      if (idempotencyKey) {
+        const concurrentBooking = await Booking.findOne({
+          userId,
+          idempotencyKey,
+        }).catch(() => null);
+
+        if (concurrentBooking) {
+          if (concurrentBooking.eventId.toString() !== id) {
+            return NextResponse.json(
+              {
+                error:
+                  "This Idempotency-Key was already used for a different event.",
+              },
+              { status: 422 },
+            );
+          }
+
+          return buildIdempotentReplayResponse(concurrentBooking, id);
+        }
+      }
+
       return NextResponse.json(
         { error: "Unable to generate unique ticket codes. Please retry." },
         { status: 409 },

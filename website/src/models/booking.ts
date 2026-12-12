@@ -19,6 +19,7 @@ export interface IBooking {
   status: BookingStatus;
   createdAt: Date;
   updatedAt: Date;
+  idempotencyKey: string | undefined;
 }
 
 const bookingSchema = new Schema<IBooking>(
@@ -62,12 +63,28 @@ const bookingSchema = new Schema<IBooking>(
       required: true,
       index: true,
     },
+    idempotencyKey: {
+      type: String,
+      trim: true,
+    },
   },
   {
     timestamps: true,
   },
 );
 
+// 1. Enforces idempotency per user (ignores bookings without an idempotencyKey)
+bookingSchema.index(
+  { userId: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      idempotencyKey: { $type: "string" },
+    },
+  },
+);
+
+// 2. Separate non-unique index for fast user booking history queries
 bookingSchema.index({ userId: 1, eventId: 1, createdAt: -1 });
 
 export const Booking: Model<IBooking> =
