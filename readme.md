@@ -10,6 +10,7 @@
 - [Folder Structure](#folder-structure)
 - [Screenshots](#screenshots)
 - [Getting Started](#getting-started)
+- [Demo Credentials](#demo-credentials)
 - [My AI Usage](#my-ai-usage)
 
 ---
@@ -525,6 +526,29 @@ C:\Planzo\
 | Agent Launcher | Agent Chat |
 |---|---|
 | ![AI Agent](ScreenShots/ai%20agent.png) | ![AI Agent Chat](ScreenShots/ai%20agent%20chat.png) |
+
+---
+
+## Demo Credentials
+
+After running `npm run db:seed` the following accounts are ready to use.
+
+### Admin Accounts
+
+| Name | Email | Password |
+|---|---|---|
+| Planzo Admin | `admin@planzo.in` | `Admin@1234` |
+| Events Lead Admin | `events.lead@planzo.in` | `Admin@1234` |
+
+Admin accounts have access to the AI admin assistant and category management.
+
+### User Accounts
+
+| Name | Email | Password |
+|---|---|---|
+| Aarav Sharma | `aarav.sharma@planzo.in` | `User@1234` |
+| Priya Patel | `priya.patel@planzo.in` | `User@1234` |
+| Rohan Verma | `rohan.verma@planzo.in` | `User@1234` |
 
 ---
 
