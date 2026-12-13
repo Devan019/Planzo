@@ -9,7 +9,7 @@ export async function DashboardContent() {
   }
 
   if (user.role.trim().toLowerCase() === "admin") {
-    redirect("/events/organize");
+    redirect("/organize");
   }
 
   const displayName = user.name || user.email;

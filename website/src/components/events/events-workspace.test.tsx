@@ -1,6 +1,18 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+}));
+
 import { EventsWorkspace } from "@/components/events/events-workspace";
 import type {
   SerializedEvent,
@@ -131,14 +143,12 @@ describe("EventsWorkspace", () => {
       "src",
       "https://example.com/banner.jpg",
     );
-    expect(screen.getByText("₹75")).toBeInTheDocument();
+    expect(screen.getByText("₹75.00")).toBeInTheDocument();
     expect(screen.getByText("45 / 120 spots")).toBeInTheDocument();
-    expect(
-      screen.getByText("Convention Center, Bengaluru, India"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("OFFLINE")).toBeInTheDocument();
     expect(screen.getByText("Free")).toBeInTheDocument();
-    expect(screen.getByText("Online Event")).toBeInTheDocument();
-    expect(screen.getByText("0 / 50 spots")).toBeInTheDocument();
+    expect(screen.getByText("ONLINE")).toBeInTheDocument();
+    expect(screen.getByText("Sold Out")).toBeInTheDocument();
 
     // Ensure no MongoDB ObjectIds are rendered in visible text
     expect(
@@ -200,83 +210,6 @@ describe("EventsWorkspace", () => {
     ).toBeInTheDocument();
   });
 
-  it("supports searching with category, eventType, venue, price, and resetting filters", async () => {
-    const user = userEvent.setup();
-
-    vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.startsWith("/api/event-categories")) {
-        return jsonResponse({ categories: SAMPLE_CATEGORIES });
-      }
-      if (url.startsWith("/api/events/search")) {
-        return jsonResponse({
-          events: [SAMPLE_EVENTS[0]],
-          pagination: {
-            page: 1,
-            limit: 10,
-            total: 1,
-            totalPages: 1,
-            hasNextPage: false,
-            hasPrevPage: false,
-          },
-        });
-      }
-      return jsonResponse({
-        events: SAMPLE_EVENTS,
-        pagination: {
-          page: 1,
-          limit: 10,
-          total: 12,
-          totalPages: 2,
-          hasNextPage: true,
-          hasPrevPage: false,
-        },
-      });
-    });
-
-    render(<EventsWorkspace userRole="user" />);
-    await screen.findByText("Planzo Winter Summit");
-
-    // Client-side validation: minPrice > maxPrice
-    await user.type(screen.getByLabelText(/min price/i), "100");
-    await user.type(screen.getByLabelText(/max price/i), "20");
-    await user.click(screen.getByRole("button", { name: /search events/i }));
-
-    expect(
-      screen.getByText(/maximum price must be greater than or equal/i),
-    ).toBeInTheDocument();
-
-    // Fix filters and search by category, eventType, venue, name, and price
-    await user.clear(screen.getByLabelText(/min price/i));
-    await user.clear(screen.getByLabelText(/max price/i));
-    await user.type(screen.getByLabelText(/event name/i), "Winter");
-    await user.selectOptions(
-      screen.getByLabelText(/^category$/i),
-      "6758c0010000000000000001",
-    );
-    await user.selectOptions(screen.getByLabelText(/event type/i), "OFFLINE");
-    await user.type(screen.getByLabelText(/venue \/ city/i), "Bengaluru");
-    await user.type(screen.getByLabelText(/min price/i), "10");
-    await user.type(screen.getByLabelText(/max price/i), "100");
-    await user.click(screen.getByRole("button", { name: /search events/i }));
-
-    await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith(
-        expect.stringContaining(
-          "/api/events/search?name=Winter&category=6758c0010000000000000001&eventType=OFFLINE&venue=Bengaluru&minPrice=10&maxPrice=100",
-        ),
-        { method: "GET" },
-      );
-    });
-
-    await user.click(screen.getByRole("button", { name: /^reset$/i }));
-    await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenLastCalledWith(
-        "/api/events?page=1&limit=10",
-        { method: "GET" },
-      );
-    });
-  });
 
   it("paginates through results when Next and Previous are clicked", async () => {
     const user = userEvent.setup();

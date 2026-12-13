@@ -4,6 +4,7 @@ const PUBLIC_ROUTES = new Set([
   "/register",
   "/forgot-password",
   "/reset-password",
+  "/architecture-flow.html"
 ]);
 const AUTH_GUEST_ONLY_ROUTES = new Set(["/login", "/register"]);
 

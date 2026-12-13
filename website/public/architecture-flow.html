@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Planzo — Continuous Architecture Flow</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            planzo: {
+              orange: '#F26422',
+              orangeDark: '#D94E0F',
+              peach: '#FFF4E8',
+              peachCard: '#FFE8D2',
+              peachBorder: '#F7C69E',
+              amberBox: '#FFE099',
+              amberBorder: '#F5B841',
+              ink: '#1A1817',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: transparent !important;
+      font-family: 'Inter', sans-serif;
+    }
+
+    @keyframes flowDash {
+      to {
+        stroke-dashoffset: -24;
+      }
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% {
+        filter: drop-shadow(0 0 6px rgba(242, 100, 34, 0.65));
+      }
+      50% {
+        filter: drop-shadow(0 0 12px rgba(242, 100, 34, 0.95));
+      }
+    }
+
+    .edge-base {
+      transition: stroke 0.25s ease, stroke-width 0.25s ease, opacity 0.25s ease;
+    }
+
+    .edge-active-flow {
+      stroke-dasharray: 7 5;
+      animation: flowDash 0.65s linear infinite;
+    }
+
+    .edge-glow {
+      animation: pulseGlow 1.6s ease-in-out infinite;
+    }
+
+    .arch-node {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.28s ease,
+                  border-color 0.28s ease,
+                  opacity 0.28s ease,
+                  filter 0.28s ease;
+    }
+
+    .arch-node.node-active {
+      transform: translateY(-3px) scale(1.02);
+      box-shadow: 0 0 0 2.5px #F26422, 0 14px 30px -6px rgba(242, 100, 34, 0.48);
+      z-index: 30;
+    }
+
+    .arch-node.node-connected {
+      box-shadow: 0 0 0 2px rgba(242, 100, 34, 0.65), 0 8px 20px -6px rgba(242, 100, 34, 0.25);
+      z-index: 25;
+    }
+
+    .arch-node.node-dimmed {
+      opacity: 0.36;
+      filter: grayscale(0.25);
+    }
+
+    .arch-container {
+      transition: box-shadow 0.28s ease, opacity 0.28s ease, border-color 0.28s ease;
+    }
+  </style>
+</head>
+<body class="bg-transparent antialiased">
+
+  <main id="canvasViewport" class="w-screen h-screen overflow-hidden relative bg-transparent flex items-center justify-center">
+    <!-- Transformable Diagram Stage (1220 x 735 logical artboard) -->
+    <div id="diagramStage" class="origin-top-left absolute top-0 left-0" style="width: 1220px; height: 735px;">
+
+      <!-- Dynamic SVG Arrow Layer -->
+      <svg id="arrowsSvg" class="absolute inset-0 w-full h-full pointer-events-none z-20" width="1220" height="735" viewBox="0 0 1220 735">
+        <defs>
+          <marker id="arrow-default" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 10.5 6 L 1 10.5 z" fill="#1E293B" />
+          </marker>
+          <marker id="arrow-outer" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 10.5 6 L 1 10.5 z" fill="#64748B" />
+          </marker>
+          <marker id="arrow-active" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 10.5 6 L 1 10.5 z" fill="#F26422" />
+          </marker>
+        </defs>
+        <g id="edgesGroup"></g>
+      </svg>
+
+      <!-- ========================================================= -->
+      <!-- 1. TOP-LEFT CONTAINER: ADMIN FLOW                         -->
+      <!-- ========================================================= -->
+      <section id="container-admin" data-container="admin" class="arch-container absolute left-[24px] top-[16px] w-[574px] h-[396px] rounded-[20px] bg-[#FFF4E8] border-[2px] border-[#F26422] shadow-xl overflow-visible z-10">
+        <div class="h-[54px] bg-[#F26422] rounded-t-[17px] px-5 flex items-center gap-3 text-white">
+          <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+            <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm-3.5 11.5L7 9l3 2 2-3 2 3 3-2-1.5 4.5h-7z"/>
+            </svg>
+          </div>
+          <h2 class="text-[21px] font-bold tracking-tight">Admin Flow</h2>
+        </div>
+
+        <!-- Admin Dashboard Node -->
+        <div id="node-admin-dashboard" data-node="admin-dashboard"
+             class="arch-node absolute left-[20px] top-[72px] w-[134px] h-[116px] rounded-[16px] bg-[#FFE8D2] border-[1.5px] border-[#F5B98B] flex flex-col items-center justify-center p-3 text-center shadow-sm">
+          <div class="w-11 h-11 rounded-full bg-[#1F242D]/10 flex items-center justify-center mb-2 text-[#1F242D]">
+            <svg class="w-7 h-7" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2c-3.33 0-10 1.67-10 5v2h20v-2c0-3.33-6.67-5-10-5z"/>
+            </svg>
+          </div>
+          <span class="text-[14px] font-bold leading-tight text-[#1A1817]">Admin<br/>Dashboard</span>
+        </div>
+
+        <!-- Manual Event CRUD Node -->
+        <div id="node-manual-crud" data-node="manual-crud"
+             class="arch-node absolute left-[216px] top-[72px] w-[274px] h-[82px] rounded-[16px] bg-[#FFE8D2] border-[1.5px] border-[#F5B98B] flex flex-col items-center justify-center px-4 py-2 text-center shadow-sm">
+          <div class="text-[14.5px] font-bold text-[#1A1817]">Manual Event CRUD</div>
+          <div class="text-[12.5px] font-medium text-[#3A3532] leading-snug mt-0.5">
+            (Create, Read,<br/>Update, Delete)
+          </div>
+        </div>
+
+        <!-- AI Admin Agent Outer Container Card -->
+        <div id="node-ai-agent" data-node="ai-agent"
+             class="arch-node absolute left-[156px] top-[182px] w-[388px] h-[112px] rounded-[16px] bg-[#FFE099] border-[2px] border-[#F4B43A] p-2.5 shadow-sm">
+          <div class="flex items-center gap-2 px-1.5 mb-2">
+            <svg class="w-5 h-5 text-[#F26422]" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
+            </svg>
+            <span class="text-[15.5px] font-bold text-[#1A1817]">AI Admin Agent</span>
+          </div>
+
+          <div class="grid grid-cols-4 gap-2.5 px-0.5">
+            <div id="node-ai-nl" data-node="ai-nl"
+                 class="arch-node h-[58px] rounded-[11px] bg-[#FFF8EB] border border-[#EAB34B] flex items-center justify-center text-center px-1 shadow-xs">
+              <span class="text-[11px] font-semibold leading-tight text-[#1A1817]">Natural<br/>Language</span>
+            </div>
+            <div id="node-ai-intent" data-node="ai-intent"
+                 class="arch-node h-[58px] rounded-[11px] bg-[#FFF8EB] border border-[#EAB34B] flex items-center justify-center text-center px-1 shadow-xs">
+              <span class="text-[11px] font-semibold leading-tight text-[#1A1817]">Intent<br/>Detection</span>
+            </div>
+            <div id="node-ai-tools" data-node="ai-tools"
+                 class="arch-node h-[58px] rounded-[11px] bg-[#FFF8EB] border border-[#EAB34B] flex items-center justify-center text-center px-1 shadow-xs">
+              <span class="text-[11px] font-semibold leading-tight text-[#1A1817]">Authorized<br/>Tools</span>
+            </div>
+            <div id="node-ai-crud" data-node="ai-crud"
+                 class="arch-node h-[58px] rounded-[11px] bg-[#FFF8EB] border border-[#EAB34B] flex items-center justify-center text-center px-1 shadow-xs">
+              <span class="text-[11px] font-semibold leading-tight text-[#1A1817]">Event<br/>CRUD</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Publish / Unpublish Events Node -->
+        <div id="node-publish-events" data-node="publish-events"
+             class="arch-node absolute left-[156px] top-[314px] w-[300px] h-[58px] rounded-[15px] bg-[#FFE8D2] border-[1.5px] border-[#F5B98B] flex items-center justify-center gap-3 px-4 shadow-sm">
+          <svg class="w-6 h-6 text-[#D94E0F] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1l5 3V6L5 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z"/>
+          </svg>
+          <span class="text-[14.5px] font-bold text-[#1A1817]">Publish / Unpublish Events</span>
+        </div>
+      </section>
+
+
+      <!-- ========================================================= -->
+      <!-- 2. TOP-RIGHT CONTAINER: USER FLOW                         -->
+      <!-- ========================================================= -->
+      <section id="container-user" data-container="user" class="arch-container absolute left-[622px] top-[16px] w-[574px] h-[396px] rounded-[20px] bg-[#FFF4E8] border-[2px] border-[#F26422] shadow-xl overflow-visible z-10">
+        <div class="h-[54px] bg-[#F26422] rounded-t-[17px] px-5 flex items-center gap-3 text-white">
+          <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+            <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+            </svg>
+          </div>
+          <h2 class="text-[21px] font-bold tracking-tight">User Flow</h2>
+        </div>
+
+        <!-- ROW 1: Homepage -> Browse Events -> Event Details -->
+        <div id="node-homepage" data-node="homepage"
+             class="arch-node absolute left-[34px] top-[76px] w-[144px] h-[84px] rounded-[16px] bg-[#FFE8D2] border-[1.5px] border-[#F5B98B] flex flex-col items-center justify-center p-2 text-center shadow-sm">
+          <svg class="w-7 h-7 text-[#2B2623] mb-1" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+          </svg>
+          <span class="text-[13.5px] font-bold text-[#1A1817]">Homepage</span>
+        </div>
+
+        <div id="node-browse-events" data-node="browse-events"
+             class="arch-node absolute left-[215px] top-[76px] w-[144px] h-[84px] rounded-[16px] bg-[#FFE8D2] border-[1.5px] border-[#F5B98B] flex flex-col items-center justify-center p-2 text-center shadow-sm">
+          <svg class="w-6 h-6 text-[#1E293B] mb-1" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zM7 12h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/>
+          </svg>
+          <span class="text-[13px] font-bold leading-tight text-[#1A1817]">Browse<br/>Events</span>
+        </div>
+
+        <div id="node-event-details" data-node="event-details"
+             class="arch-node absolute left-[396px] top-[76px] w-[144px] h-[84px] rounded-[16px] bg-[#FFE8D2] border-[1.5px] border-[#F5B98B] flex flex-col items-center justify-center p-2 text-center shadow-sm">
+          <svg class="w-6 h-6 text-[#1E293B] mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="12" r="9"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+          <span class="text-[13px] font-bold leading-tight text-[#1A1817]">Event<br/>Details</span>
+        </div>
+
+        <!-- ROW 2: Select Tickets -> Book Event -> Book Ticket -->
+        <div id="node-select-tickets" data-node="select-tickets"
+             class="arch-node absolute left-[34px] top-[192px] w-[144px] h-[84px] rounded-[16px] bg-[#FFE8D2] border-[1.5px] border-[#F5B98B] flex flex-col items-center justify-center p-2 text-center shadow-sm">
+          <svg class="w-6 h-6 text-[#5C3A21] mb-1" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M22 10V6c0-1.11-.9-2-2-2H4c-1.1 0-1.99.89-1.99 2v4c1.1 0 1.99.9 1.99 2s-.89 2-2 2v4c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2v-4c-1.1 0-2-.9-2-2s.9-2 2-2z"/>
+          </svg>
+          <span class="text-[13px] font-bold leading-tight text-[#1A1817]">Select<br/>Tickets</span>
+        </div>
+
+        <div id="node-book-event" data-node="book-event"
+             class="arch-node absolute left-[215px] top-[192px] w-[144px] h-[84px] rounded-[16px] bg-[#FFE8D2] border-[1.5px] border-[#F5B98B] flex flex-col items-center justify-center p-2 text-center shadow-sm">
+          <div class="w-7 h-7 rounded-full bg-[#7C4A2D] text-white flex items-center justify-center mb-1">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </div>
+          <span class="text-[13px] font-bold leading-tight text-[#1A1817]">Book<br/>Event</span>
+        </div>
+
+        <div id="node-book-ticket" data-node="book-ticket"
+             class="arch-node absolute left-[396px] top-[192px] w-[144px] h-[84px] rounded-[16px] bg-[#FFE8D2] border-[1.5px] border-[#F5B98B] flex flex-col items-center justify-center p-2 text-center shadow-sm">
+          <svg class="w-6 h-6 text-[#F26422] mb-1 -rotate-12" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M22 10V6a2 2 0 0 0-2-2H4c-1.1 0-1.99.89-1.99 2v4c1.1 0 1.99.9 1.99 2s-.89 2-2 2v4c0 1.1.9 2 2 2h16a2 2 0 0 0 2-2v-4c-1.1 0-2-.9-2-2s.9-2 2-2zm-9 7.5h-2v-2h2v2zm0-4.5h-2v-2h2v2zm0-4.5h-2v-2h2v2z"/>
+          </svg>
+          <span class="text-[13px] font-bold leading-tight text-[#1A1817]">Book<br/>Ticket</span>
+        </div>
+
+        <!-- ROW 3: Booking Confirmation -> Ticket Generation -> My Tickets -->
+        <div id="node-booking-confirm" data-node="booking-confirm"
+             class="arch-node absolute left-[34px] top-[312px] w-[166px] h-[58px] rounded-[15px] bg-[#FFE8D2] border-[1.5px] border-[#F5B98B] flex items-center gap-2.5 px-3 shadow-sm">
+          <div class="w-7 h-7 rounded-full bg-[#4CAF50] text-white flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </div>
+          <span class="text-[12.5px] font-bold leading-tight text-[#1A1817]">Booking<br/>Confirmation</span>
+        </div>
+
+        <div id="node-ticket-gen" data-node="ticket-gen"
+             class="arch-node absolute left-[224px] top-[312px] w-[164px] h-[58px] rounded-[15px] bg-[#FFE8D2] border-[1.5px] border-[#F5B98B] flex items-center gap-2.5 px-3 shadow-sm">
+          <svg class="w-6 h-6 text-[#F26422] shrink-0 -rotate-12" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M22 10V6a2 2 0 0 0-2-2H4c-1.1 0-1.99.89-1.99 2v4c1.1 0 1.99.9 1.99 2s-.89 2-2 2v4c0 1.1.9 2 2 2h16a2 2 0 0 0 2-2v-4c-1.1 0-2-.9-2-2s.9-2 2-2zm-9 7.5h-2v-2h2v2zm0-4.5h-2v-2h2v2zm0-4.5h-2v-2h2v2z"/>
+          </svg>
+          <span class="text-[12.5px] font-bold leading-tight text-[#1A1817]">Ticket<br/>Generation</span>
+        </div>
+
+        <div id="node-my-tickets" data-node="my-tickets"
+             class="arch-node absolute left-[410px] top-[312px] w-[130px] h-[58px] rounded-[15px] bg-[#FFE8D2] border-[1.5px] border-[#F5B98B] flex items-center gap-2.5 px-3 shadow-sm">
+          <div class="w-7 h-5 rounded bg-[#9A5B32] text-white flex items-center justify-center shrink-0 text-[10px] font-mono">
+            |||
+          </div>
+          <span class="text-[12.5px] font-bold leading-tight text-[#1A1817]">My Tickets</span>
+        </div>
+      </section>
+
+
+      <!-- ========================================================= -->
+      <!-- 3. MIDDLE CONTAINER: PLANZO CORE APPLICATION              -->
+      <!-- ========================================================= -->
+      <section id="container-core" data-container="core" class="arch-container absolute left-[200px] top-[444px] w-[820px] h-[146px] rounded-[20px] bg-[#FFF4E8] border-[2px] border-[#F26422] shadow-xl overflow-visible z-10">
+        <div class="h-[48px] bg-[#F26422] rounded-t-[17px] px-5 flex items-center justify-center gap-3 text-white">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/>
+          </svg>
+          <h2 class="text-[19px] font-bold tracking-tight">Planzo Core Application</h2>
+        </div>
+
+        <div class="grid grid-cols-4 h-[94px] divide-x divide-[#E6C5A8] px-2 py-2">
+          <div id="node-core-auth" data-node="core-auth"
+               class="arch-node rounded-xl flex items-center gap-2.5 px-3 mx-1">
+            <svg class="w-7 h-7 text-[#1E293B] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/>
+            </svg>
+            <span class="text-[12px] font-bold leading-snug text-[#1A1817]">Authentication &amp; Role-Based Access Control</span>
+          </div>
+
+          <div id="node-core-events" data-node="core-events"
+               class="arch-node rounded-xl flex items-center gap-2.5 px-3 mx-1">
+            <svg class="w-7 h-7 text-[#1E293B] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zm-7-2h2v-3h3v-2h-3V9h-2v3H9v2h3v3z"/>
+            </svg>
+            <span class="text-[12px] font-bold leading-snug text-[#1A1817]">Event<br/>Management</span>
+          </div>
+
+          <div id="node-core-ai" data-node="core-ai"
+               class="arch-node rounded-xl flex items-center gap-2.5 px-3 mx-1">
+            <svg class="w-7 h-7 text-[#1E293B] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M20 9V7c0-1.1-.9-2-2-2h-3c0-1.66-1.34-3-3-3S9 3.34 9 5H6c-1.1 0-2 .9-2 2v2c-1.66 0-3 1.34-3 3s1.34 3 3 3v4c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4c1.66 0 3-1.34 3-3s-1.34-3-3-3zM7.5 11.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5S9.83 13 9 13s-1.5-.67-1.5-1.5zM16 17H8v-2h8v2zm-1-4c-.83 0-1.5-.67-1.5-1.5S14.17 10 15 10s1.5.67 1.5 1.5S15.83 13 15 13z"/>
+            </svg>
+            <span class="text-[12px] font-bold leading-snug text-[#1A1817]">AI Agent &amp;<br/>Tool Execution</span>
+          </div>
+
+          <div id="node-core-booking" data-node="core-booking"
+               class="arch-node rounded-xl flex items-center gap-2.5 px-3 mx-1">
+            <svg class="w-7 h-7 text-[#6E4730] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M22 10V6c0-1.1-.9-2-2-2H4c-1.1 0-1.99.9-1.99 2v4c1.1 0 1.99.9 1.99 2s-.89 2-2 2v4c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2v-4c-1.1 0-2-.9-2-2s.9-2 2-2z"/>
+            </svg>
+            <span class="text-[12px] font-bold leading-snug text-[#1A1817]">Booking &amp;<br/>Ticket Management</span>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ========================================================= -->
+      <!-- 4. BOTTOM CONTAINER: BOOKING RELIABILITY (OUR GUARANTEE)  -->
+      <!-- ========================================================= -->
+      <section id="container-guarantee" data-container="guarantee" class="arch-container absolute left-[24px] top-[614px] w-[1172px] h-[96px] rounded-[20px] bg-[#FFF4E8] border-[2px] border-[#F26422] shadow-xl flex items-center px-4 z-10">
+        <div class="flex items-center gap-3.5 pr-5 border-r border-[#E6C5A8] shrink-0 w-[262px]">
+          <div class="w-11 h-12 rounded-xl bg-[#F26422] text-white flex items-center justify-center shrink-0 shadow-sm">
+            <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <polyline points="9 12 11 14 15 10"></polyline>
+            </svg>
+          </div>
+          <div class="leading-tight">
+            <div class="text-[15.5px] font-extrabold text-[#1A1817]">Booking Reliability</div>
+            <div class="text-[14px] font-bold text-[#3A3532]">(Our Guarantee)</div>
+          </div>
+        </div>
+
+        <div class="flex-1 flex items-center justify-between pl-4 pr-1 gap-3">
+          <div id="node-guar-1" data-node="guar-1"
+               class="arch-node flex items-center gap-2 px-2.5 py-2 rounded-xl bg-[#FFE8D2]/60 border border-[#F5B98B]/70 w-[162px]">
+            <div class="w-6 h-6 rounded-full bg-[#F26422] text-white flex items-center justify-center shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </div>
+            <span class="text-[11px] font-semibold leading-tight text-[#1A1817]">Idempotency keys prevent duplicate bookings</span>
+          </div>
+
+          <div id="node-guar-2" data-node="guar-2"
+               class="arch-node flex items-center gap-2 px-2.5 py-2 rounded-xl bg-[#FFE8D2]/60 border border-[#F5B98B]/70 w-[164px]">
+            <div class="w-6 h-6 rounded-full bg-[#F26422] text-white flex items-center justify-center shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </div>
+            <span class="text-[11px] font-semibold leading-tight text-[#1A1817]">Atomic ticket reservation prevents overselling</span>
+          </div>
+
+          <div id="node-guar-3" data-node="guar-3"
+               class="arch-node flex items-center gap-2 px-2.5 py-2 rounded-xl bg-[#FFE8D2]/60 border border-[#F5B98B]/70 w-[142px]">
+            <div class="w-6 h-6 rounded-full bg-[#F26422] text-white flex items-center justify-center shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </div>
+            <span class="text-[11px] font-semibold leading-tight text-[#1A1817]">Validate ticket availability</span>
+          </div>
+
+          <div id="node-guar-4" data-node="guar-4"
+               class="arch-node flex items-center gap-2 px-2.5 py-2 rounded-xl bg-[#FFE8D2]/60 border border-[#F5B98B]/70 w-[156px]">
+            <div class="w-6 h-6 rounded-full bg-[#F26422] text-white flex items-center justify-center shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </div>
+            <span class="text-[11px] font-semibold leading-tight text-[#1A1817]">Return existing booking for duplicates</span>
+          </div>
+
+          <div id="node-guar-5" data-node="guar-5"
+               class="arch-node flex items-center gap-2 px-2.5 py-2 rounded-xl bg-[#FFE8D2]/60 border border-[#F5B98B]/70 w-[156px]">
+            <div class="w-6 h-6 rounded-full bg-[#F26422] text-white flex items-center justify-center shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </div>
+            <span class="text-[11px] font-semibold leading-tight text-[#1A1817]">Generate tickets only after success</span>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    const EDGES = [
+      // Admin Flow internal arrows
+      { id: 'e-admin-manual', from: 'admin-dashboard', to: 'manual-crud', fromSide: 'right', toSide: 'left', type: 'straight' },
+      { id: 'e-admin-ai', from: 'admin-dashboard', to: 'ai-agent', fromSide: 'bottom-left', toSide: 'left', type: 'elbow-down-right' },
+      { id: 'e-manual-ai', from: 'manual-crud', to: 'ai-agent', fromSide: 'bottom', toSide: 'top', type: 'straight' },
+      { id: 'e-manual-ai-side', from: 'manual-crud', to: 'ai-agent', fromSide: 'right', toSide: 'right', type: 'loop-right' },
+      { id: 'e-publish-admin', from: 'publish-events', to: 'admin-dashboard', fromSide: 'left', toSide: 'bottom-left', type: 'elbow-left-up' },
+
+      // AI Admin Agent internal chain
+      { id: 'e-ai-1-2', from: 'ai-nl', to: 'ai-intent', fromSide: 'right', toSide: 'left', type: 'straight', small: true },
+      { id: 'e-ai-2-3', from: 'ai-intent', to: 'ai-tools', fromSide: 'right', toSide: 'left', type: 'straight', small: true },
+      { id: 'e-ai-3-4', from: 'ai-tools', to: 'ai-crud', fromSide: 'right', toSide: 'left', type: 'straight', small: true },
+
+      // User Flow Row 1: Homepage -> Browse Events -> Event Details
+      { id: 'e-home-browse', from: 'homepage', to: 'browse-events', fromSide: 'right', toSide: 'left', type: 'straight' },
+      { id: 'e-browse-details', from: 'browse-events', to: 'event-details', fromSide: 'right', toSide: 'left', type: 'straight' },
+
+      // User Flow Row 1 -> Row 2 wrap-around: Event Details -> Select Tickets
+      { id: 'e-details-tickets', from: 'event-details', to: 'select-tickets', fromSide: 'right', toSide: 'top', type: 'wrap-row-2-3' },
+
+      // User Flow Row 2: Select Tickets -> Book Event -> Book Ticket
+      { id: 'e-tickets-book', from: 'select-tickets', to: 'book-event', fromSide: 'right', toSide: 'left', type: 'straight' },
+      { id: 'e-book-ticket', from: 'book-event', to: 'book-ticket', fromSide: 'right', toSide: 'left', type: 'straight' },
+
+      // User Flow Row 2 -> Row 3 wrap-around: Book Ticket -> Booking Confirmation
+      { id: 'e-ticket-confirm', from: 'book-ticket', to: 'booking-confirm', fromSide: 'right', toSide: 'top', type: 'wrap-row-2-3' },
+
+      // User Flow Row 3: Booking Confirmation -> Ticket Generation -> My Tickets
+      { id: 'e-confirm-gen', from: 'booking-confirm', to: 'ticket-gen', fromSide: 'right', toSide: 'left', type: 'straight' },
+      { id: 'e-gen-mytickets', from: 'ticket-gen', to: 'my-tickets', fromSide: 'right', toSide: 'left', type: 'straight' },
+
+      // Outer Container Connectors -> Planzo Core Application
+      { id: 'e-admin-core', from: 'container-admin', to: 'container-core', isContainerEdge: true, type: 'admin-to-core' },
+      { id: 'e-user-core', from: 'container-user', to: 'container-core', isContainerEdge: true, type: 'user-to-core' },
+
+      // Booking Reliability 5-step horizontal pipeline
+      { id: 'e-guar-1-2', from: 'guar-1', to: 'guar-2', fromSide: 'right', toSide: 'left', type: 'straight', small: true },
+      { id: 'e-guar-2-3', from: 'guar-2', to: 'guar-3', fromSide: 'right', toSide: 'left', type: 'straight', small: true },
+      { id: 'e-guar-3-4', from: 'guar-3', to: 'guar-4', fromSide: 'right', toSide: 'left', type: 'straight', small: true },
+      { id: 'e-guar-4-5', from: 'guar-4', to: 'guar-5', fromSide: 'right', toSide: 'left', type: 'straight', small: true },
+    ];
+
+    const TOUR_SEQUENCE = [
+      'admin-dashboard',
+      'manual-crud',
+      'ai-agent',
+      'ai-nl',
+      'ai-intent',
+      'ai-tools',
+      'ai-crud',
+      'publish-events',
+      'homepage',
+      'browse-events',
+      'event-details',
+      'select-tickets',
+      'book-event',
+      'book-ticket',
+      'booking-confirm',
+      'ticket-gen',
+      'my-tickets',
+      'core-auth',
+      'core-events',
+      'core-ai',
+      'core-booking',
+      'guar-1',
+      'guar-2',
+      'guar-3',
+      'guar-4',
+      'guar-5'
+    ];
+
+    const viewport = document.getElementById('canvasViewport');
+    const stage = document.getElementById('diagramStage');
+    const edgesGroup = document.getElementById('edgesGroup');
+
+    let tourIndex = 0;
+
+    function getLogicalRect(elId) {
+      const el = document.getElementById(elId);
+      if (!el) return null;
+      let x = 0;
+      let y = 0;
+      let curr = el;
+      while (curr && curr !== stage) {
+        x += curr.offsetLeft;
+        y += curr.offsetTop;
+        curr = curr.offsetParent;
+      }
+      return {
+        x,
+        y,
+        w: el.offsetWidth,
+        h: el.offsetHeight,
+        cx: x + el.offsetWidth / 2,
+        cy: y + el.offsetHeight / 2,
+        right: x + el.offsetWidth,
+        bottom: y + el.offsetHeight
+      };
+    }
+
+    function computeEdgePath(edge) {
+      if (edge.type === 'admin-to-core') {
+        const cAdmin = getLogicalRect('container-admin');
+        const cCore = getLogicalRect('container-core');
+        const sx = cAdmin.x + 115;
+        const sy = cAdmin.bottom;
+        const ex = cCore.x - 4;
+        const ey = cCore.y + 74;
+        const r = 14;
+        return `M ${sx} ${sy} L ${sx} ${ey - r} Q ${sx} ${ey} ${sx + r} ${ey} L ${ex} ${ey}`;
+      }
+
+      if (edge.type === 'user-to-core') {
+        const cUser = getLogicalRect('container-user');
+        const cCore = getLogicalRect('container-core');
+        const sx = cUser.right - 115;
+        const sy = cUser.bottom;
+        const ex = cCore.right + 4;
+        const ey = cCore.y + 74;
+        const r = 14;
+        return `M ${sx} ${sy} L ${sx} ${ey - r} Q ${sx} ${ey} ${sx - r} ${ey} L ${ex} ${ey}`;
+      }
+
+      const a = getLogicalRect(`node-${edge.from}`);
+      const b = getLogicalRect(`node-${edge.to}`);
+      if (!a || !b) return '';
+
+      if (edge.type === 'straight') {
+        if (edge.fromSide === 'right' && edge.toSide === 'left') {
+          const y = Math.round((a.cy + b.cy) / 2);
+          return `M ${a.right + 2} ${y} L ${b.x - 5} ${y}`;
+        }
+        if (edge.fromSide === 'bottom' && edge.toSide === 'top') {
+          const x = Math.round((a.cx + b.cx) / 2);
+          return `M ${x} ${a.bottom + 2} L ${x} ${b.y - 5}`;
+        }
+      }
+
+      if (edge.type === 'elbow-down-right') {
+        const sx = a.x + 42;
+        const sy = a.bottom + 2;
+        const ex = b.x - 5;
+        const ey = b.cy;
+        return `M ${sx} ${sy} L ${sx} ${ey} L ${ex} ${ey}`;
+      }
+
+      if (edge.type === 'elbow-left-up') {
+        const sx = a.x - 2;
+        const sy = a.cy;
+        const ex = b.x + 42;
+        const ey = b.bottom + 5;
+        return `M ${sx} ${sy} L ${ex} ${sy} L ${ex} ${ey}`;
+      }
+
+      if (edge.type === 'loop-right') {
+        const sx = a.right + 2;
+        const sy = a.cy;
+        const ex = b.right + 5;
+        const ey = b.cy + 14;
+        const loopX = Math.max(a.right, b.right) + 18;
+        const r = 10;
+        return `M ${sx} ${sy} L ${loopX - r} ${sy} Q ${loopX} ${sy} ${loopX} ${sy + r} L ${loopX} ${ey - r} Q ${loopX} ${ey} ${loopX - r} ${ey} L ${ex} ${ey}`;
+      }
+
+      if (edge.type === 'wrap-row-2-3') {
+        const sx = a.right + 2;
+        const sy = a.cy;
+        const outX = a.right + 16;
+        const midY = a.bottom + 17;
+        const ex = b.x + 42;
+        const ey = b.y - 5;
+        const r = 9;
+        return `M ${sx} ${sy} L ${outX - r} ${sy} Q ${outX} ${sy} ${outX} ${sy + r} L ${outX} ${midY - r} Q ${outX} ${midY} ${outX - r} ${midY} L ${ex + r} ${midY} Q ${ex} ${midY} ${ex} ${midY + r} L ${ex} ${ey}`;
+      }
+
+      return '';
+    }
+
+    function renderEdges() {
+      edgesGroup.innerHTML = '';
+      EDGES.forEach(edge => {
+        const d = computeEdgePath(edge);
+        if (!d) return;
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('id', edge.id);
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+
+        const baseColor = edge.isContainerEdge ? '#64748B' : '#1E293B';
+        path.setAttribute('stroke', baseColor);
+        path.setAttribute('stroke-width', edge.small ? '1.8' : (edge.isContainerEdge ? '2.5' : '2.2'));
+        path.setAttribute('marker-end', edge.isContainerEdge ? 'url(#arrow-outer)' : 'url(#arrow-default)');
+        path.classList.add('edge-base');
+
+        edgesGroup.appendChild(path);
+      });
+      updateHighlightState();
+    }
+
+    function updateHighlightState() {
+      const activeId = TOUR_SEQUENCE[tourIndex];
+      const allNodes = document.querySelectorAll('.arch-node');
+
+      EDGES.forEach(edge => {
+        const pathEl = document.getElementById(edge.id);
+        if (!pathEl) return;
+        const baseColor = edge.isContainerEdge ? '#64748B' : '#1E293B';
+        pathEl.setAttribute('stroke', baseColor);
+        pathEl.setAttribute('stroke-width', edge.small ? '1.8' : (edge.isContainerEdge ? '2.5' : '2.2'));
+        pathEl.setAttribute('marker-end', edge.isContainerEdge ? 'url(#arrow-outer)' : 'url(#arrow-default)');
+        pathEl.style.opacity = '0.28';
+        pathEl.classList.remove('edge-active-flow', 'edge-glow');
+      });
+
+      const connectedNodeIds = new Set([activeId]);
+      const activeEdgeIds = new Set();
+      const relatedSelfIds = new Set([activeId]);
+
+      if (activeId === 'ai-agent') {
+        ['ai-nl', 'ai-intent', 'ai-tools', 'ai-crud'].forEach(id => {
+          relatedSelfIds.add(id);
+          connectedNodeIds.add(id);
+        });
+      }
+
+      EDGES.forEach(edge => {
+        if (edge.isContainerEdge) {
+          const activeEl = document.getElementById(`node-${activeId}`);
+          const parentContainer = activeEl ? activeEl.closest('.arch-container') : null;
+          if (parentContainer && (parentContainer.id === edge.from || parentContainer.id === edge.to)) {
+            activeEdgeIds.add(edge.id);
+          }
+          return;
+        }
+
+        if (relatedSelfIds.has(edge.from) || relatedSelfIds.has(edge.to)) {
+          activeEdgeIds.add(edge.id);
+          connectedNodeIds.add(edge.from);
+          connectedNodeIds.add(edge.to);
+        }
+      });
+
+      allNodes.forEach(nodeEl => {
+        const nid = nodeEl.dataset.node;
+        nodeEl.classList.remove('node-active', 'node-connected', 'node-dimmed');
+        if (nid === activeId) {
+          nodeEl.classList.add('node-active');
+        } else if (connectedNodeIds.has(nid)) {
+          nodeEl.classList.add('node-connected');
+        } else {
+          nodeEl.classList.add('node-dimmed');
+        }
+      });
+
+      activeEdgeIds.forEach(eid => {
+        const edgeObj = EDGES.find(e => e.id === eid);
+        const pathEl = document.getElementById(eid);
+        if (!pathEl || !edgeObj) return;
+        pathEl.setAttribute('stroke', '#F26422');
+        pathEl.setAttribute('stroke-width', edgeObj.small ? '2.5' : '3.2');
+        pathEl.setAttribute('marker-end', 'url(#arrow-active)');
+        pathEl.style.opacity = '1';
+        pathEl.classList.add('edge-active-flow', 'edge-glow');
+      });
+    }
+
+    function fitDiagramToScreen() {
+      const vw = viewport.clientWidth;
+      const vh = viewport.clientHeight;
+      const padding = 24;
+      const availW = Math.max(320, vw - padding * 2);
+      const availH = Math.max(260, vh - padding * 2);
+
+      const stageW = 1220;
+      const stageH = 735;
+
+      const scale = Math.min(availW / stageW, availH / stageH);
+      const panX = (vw - stageW * scale) / 2;
+      const panY = (vh - stageH * scale) / 2;
+
+      stage.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+    }
+
+    function startContinuousFlow() {
+      updateHighlightState();
+      setInterval(() => {
+        tourIndex = (tourIndex + 1) % TOUR_SEQUENCE.length;
+        updateHighlightState();
+      }, 1500);
+    }
+
+    window.addEventListener('load', () => {
+      renderEdges();
+      fitDiagramToScreen();
+      startContinuousFlow();
+    });
+
+    window.addEventListener('resize', () => {
+      renderEdges();
+      fitDiagramToScreen();
+    });
+  </script>
+</body>
+</html>

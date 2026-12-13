@@ -26,9 +26,9 @@
   --color-border: var(--color-border);
   --color-danger: var(--color-danger);
   --color-danger-soft: var(--color-danger-soft);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-serif: Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-sans: var(--font-sans), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, monospace;
+  --font-serif: var(--font-serif), Georgia, Cambria, serif;
 }
 
 html {
@@ -38,5 +38,13 @@ html {
 body {
   background-color: var(--color-background);
   color: var(--color-foreground);
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Optional: Extra refinement on the PLANZO hero wordmark */
+.planzo-home-wordmark {
+  font-family: var(--font-serif);
+  font-feature-settings: "liga" 1, "kern" 1;
 }

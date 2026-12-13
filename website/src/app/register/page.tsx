@@ -4,7 +4,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 
 export default function RegisterPage() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center bg-background px-4 py-16 text-foreground sm:px-6">
+    <main className="flex flex-1 flex-col items-center justify-center px-4 py-16 text-foreground sm:px-6">
       <section className="w-full max-w-md rounded-2xl border border-border bg-surface p-8 shadow-[0_1px_3px_rgba(41,37,36,0.05)] sm:p-10">
         <StatusBadge label="Planzo Access" variant="info" />
         <h1 className="mt-5 font-serif text-3xl font-medium tracking-tight text-foreground">

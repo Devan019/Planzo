@@ -1,15 +1,26 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRedirect, mockGetCurrentUser } = vi.hoisted(() => ({
-  mockRedirect: vi.fn((url: string) => {
-    throw new Error(`NEXT_REDIRECT:${url}`);
+const { mockRedirect, mockGetCurrentUser, mockRouterPush } = vi.hoisted(
+  () => ({
+    mockRedirect: vi.fn((url: string) => {
+      throw new Error(`NEXT_REDIRECT:${url}`);
+    }),
+    mockGetCurrentUser: vi.fn(),
+    mockRouterPush: vi.fn(),
   }),
-  mockGetCurrentUser: vi.fn(),
-}));
+);
 
 vi.mock("next/navigation", () => ({
   redirect: mockRedirect,
+  useRouter: () => ({
+    push: mockRouterPush,
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    prefetch: vi.fn(),
+  }),
 }));
 
 vi.mock("@/lib/auth/session", () => ({
@@ -17,7 +28,7 @@ vi.mock("@/lib/auth/session", () => ({
 }));
 
 import { DashboardContent } from "@/components/dashboard/dashboard-content";
-import { OrganizeEventsPageContent } from "@/app/events/organize/page";
+import { OrganizeEventsPageContent } from "@/app/organize/page";
 import { EventsPageContent } from "@/app/events/page";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -161,14 +172,14 @@ describe("Events UI page (E2E)", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /organize my events/i }),
-    ).toHaveAttribute("href", "/events/organize");
+    ).toHaveAttribute("href", "/organize");
     expect(screen.getByRole("button", { name: /^edit$/i })).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /^delete$/i }),
     ).toBeInTheDocument();
   });
 
-  it("redirects admin users from DashboardContent directly to /events/organize", async () => {
+  it("redirects admin users from DashboardContent directly to /organize", async () => {
     mockGetCurrentUser.mockResolvedValue({
       id: "admin_1",
       name: "Admin User",
@@ -177,9 +188,9 @@ describe("Events UI page (E2E)", () => {
     });
 
     await expect(DashboardContent()).rejects.toThrow(
-      "NEXT_REDIRECT:/events/organize",
+      "NEXT_REDIRECT:/organize",
     );
-    expect(mockRedirect).toHaveBeenCalledWith("/events/organize");
+    expect(mockRedirect).toHaveBeenCalledWith("/organize");
   });
 
   it("redirects non-admin users away from OrganizeEventsPageContent to /events and unauthenticated users to /login", async () => {
@@ -212,7 +223,9 @@ describe("Events UI page (E2E)", () => {
     expect(
       await screen.findByRole("heading", { name: "Organizer E2E Summit" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("EVT-2026-ORG001")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("event-card-EVT-2026-ORG001"),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /see all events/i }),
     ).toHaveAttribute("href", "/events");

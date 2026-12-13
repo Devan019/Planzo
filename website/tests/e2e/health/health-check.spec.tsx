@@ -14,7 +14,7 @@ import HomePage from "@/app/page";
 import type { HealthCheckResponse } from "@/types/health";
 
 describe("Health check feature (E2E)", () => {
-  it("exposes the health endpoint from the landing page and serves a valid health payload", async () => {
+  it("renders the Planzo landing page and serves a valid health payload", async () => {
     mockCheckDatabaseHealth.mockResolvedValue({
       status: "connected",
       readyState: 1,
@@ -22,10 +22,9 @@ describe("Health check feature (E2E)", () => {
     });
 
     render(<HomePage />);
-
-    expect(screen.getByRole("status")).toHaveTextContent("Foundation Ready");
-    const healthLink = screen.getByRole("link", { name: /check \/api\/health/i });
-    expect(healthLink).toHaveAttribute("href", "/api/health");
+    expect(
+      screen.getByRole("heading", { name: /^PLANZO$/ }),
+    ).toBeInTheDocument();
 
     const response = await GET();
     const body = (await response.json()) as HealthCheckResponse;

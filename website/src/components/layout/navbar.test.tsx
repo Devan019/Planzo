@@ -73,7 +73,7 @@ describe("Navbar", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders Home, Dashboard, user name, and Logout button when authenticated", () => {
+  it("renders Home, Events, My Bookings, user name, and Logout button when authenticated", () => {
     mockUseSession.mockReturnValue({
       data: {
         user: {
@@ -90,9 +90,44 @@ describe("Navbar", () => {
     render(<Navbar />);
 
     expect(screen.getByRole("link", { name: /home/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /dashboard/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /events/i })).toHaveAttribute(
       "href",
-      "/dashboard",
+      "/events",
+    );
+    expect(screen.getByRole("link", { name: /my bookings/i })).toHaveAttribute(
+      "href",
+      "/bookings",
+    );
+    expect(
+      screen.queryByRole("link", { name: /organize/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Alex Rivera")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /logout/i })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /login/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /register/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders Organize link to /organize and Events link to /events for admin users", () => {
+    mockUseSession.mockReturnValue({
+      data: {
+        user: {
+          id: "admin_1",
+          name: "Admin User",
+          email: "admin@example.com",
+          role: "admin",
+        },
+        expires: new Date(Date.now() + 3600_000).toISOString(),
+      },
+      status: "authenticated",
+    });
+
+    render(<Navbar />);
+
+    expect(screen.getByRole("link", { name: /organize/i })).toHaveAttribute(
+      "href",
+      "/organize",
     );
     expect(screen.getByRole("link", { name: /events/i })).toHaveAttribute(
       "href",
@@ -102,12 +137,6 @@ describe("Navbar", () => {
       "href",
       "/bookings",
     );
-    expect(screen.getByText("Alex Rivera")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /logout/i })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /login/i })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: /register/i }),
-    ).not.toBeInTheDocument();
   });
 
   it("signs out and redirects to Home when Logout is clicked", async () => {
@@ -158,25 +187,4 @@ describe("Navbar", () => {
     expect(screen.queryByTestId("mobile-nav-menu")).not.toBeInTheDocument();
   });
 
-  it("links admin users directly to /events/organize from the Events nav item", () => {
-    mockUseSession.mockReturnValue({
-      data: {
-        user: {
-          id: "admin_1",
-          name: "Admin User",
-          email: "admin@example.com",
-          role: "admin",
-        },
-        expires: new Date(Date.now() + 3600_000).toISOString(),
-      },
-      status: "authenticated",
-    });
-
-    render(<Navbar />);
-
-    expect(screen.getByRole("link", { name: /events/i })).toHaveAttribute(
-      "href",
-      "/events/organize",
-    );
-  });
 });

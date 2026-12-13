@@ -1,6 +1,8 @@
+
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { StatusBadge, type StatusVariant } from "@/components/ui/status-badge";
 import {
   DEFAULT_CURRENCY,
@@ -26,50 +28,17 @@ const STATUS_BADGE_VARIANTS: Record<string, StatusVariant> = {
 };
 
 function formatPrice(amount: number): string {
-  if (amount === 0) {
-    return "Free";
-  }
+  if (amount === 0) return "Free";
 
   try {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency: DEFAULT_CURRENCY,
-      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
       maximumFractionDigits: 2,
     }).format(amount);
   } catch {
     return `₹${amount.toFixed(2)}`;
   }
-}
-
-function formatEventDate(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(parsed);
-}
-
-function formatVenueSummary(event: SerializedEvent): string {
-  if (event.eventType === "ONLINE") {
-    return "Online Event";
-  }
-
-  const parts = [event.venueName, event.city, event.country].filter(
-    (part): part is string => Boolean(part && part.trim()),
-  );
-  if (parts.length > 0) {
-    return parts.join(", ");
-  }
-
-  return event.eventType === "HYBRID" ? "Hybrid Venue" : "Venue TBD";
 }
 
 export function EventCard({
@@ -80,155 +49,162 @@ export function EventCard({
   onStatusChange,
   isStatusUpdating = false,
 }: EventCardProps) {
-  const badgeVariant = STATUS_BADGE_VARIANTS[event.status] ?? "neutral";
+  const router = useRouter();
+
   const isSoldOut = event.availableSpots === 0;
+  const badgeVariant = STATUS_BADGE_VARIANTS[event.status] ?? "neutral";
+
+  function navigateToEvent() {
+    router.push(`/events/${event.id}`);
+  }
 
   return (
     <article
       data-testid={`event-card-${event.eventCode}`}
-      className="flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(41,37,36,0.04)] transition-shadow hover:shadow-[0_4px_12px_rgba(41,37,36,0.06)]"
+      role="link"
+      tabIndex={0}
+      aria-label={`View ${event.title}`}
+      onClick={navigateToEvent}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          navigateToEvent();
+        }
+      }}
+      className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
-      <div>
+      {/* Banner */}
+      <div className="relative h-36 w-full overflow-hidden bg-surface-muted">
         {event.bannerImage ? (
-          <div className="h-40 w-full overflow-hidden border-b border-border bg-surface-muted">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={event.bannerImage}
-              alt={`${event.title} banner`}
-              className="h-full w-full object-cover"
-            />
+          <img
+            src={event.bannerImage}
+            alt={`${event.title} banner`}
+            loading="lazy"
+            className="scale-110 h-full w-full object-cover transition-transform duration-300 group-hover:scale-115"
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center bg-gradient-to-br from-surface-muted to-surface">
+            <span className="font-serif text-3xl font-semibold text-muted/40">
+              {event.title.charAt(0).toUpperCase()}
+            </span>
           </div>
-        ) : null}
+        )}
 
-        <div className="p-6 pb-0">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-lg border border-border bg-surface-muted px-2.5 py-1 font-mono text-xs font-medium tracking-wide text-muted">
-                {event.eventCode}
-              </span>
-              <span className="rounded-lg border border-border bg-primary-soft px-2 py-1 font-mono text-[11px] font-medium uppercase tracking-wide text-primary">
-                {event.eventType}
-              </span>
-              {event.category?.name ? (
-                <span className="rounded-lg border border-border bg-surface-muted/80 px-2 py-1 text-[11px] font-medium text-foreground">
-                  {event.category.name}
-                </span>
-              ) : null}
-            </div>
-            <div className="flex items-center gap-1.5">
-              {isAdmin || event.visibility === "PRIVATE" ? (
-                <StatusBadge
-                  label={event.visibility}
-                  variant={event.visibility === "PRIVATE" ? "warning" : "neutral"}
-                />
-              ) : null}
-              <StatusBadge label={event.status} variant={badgeVariant} />
-            </div>
+        {isAdmin && (
+          <div className="absolute right-3 top-3">
+            <StatusBadge label={event.status} variant={badgeVariant} />
           </div>
-
-          <h2 className="mt-4 font-serif text-xl font-medium tracking-tight text-foreground">
-            {event.title}
-          </h2>
-          <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-muted">
-            {event.description}
-          </p>
-
-          <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-border bg-surface-muted/50 p-3.5 text-xs">
-            <div>
-              <dt className="font-mono uppercase tracking-wider text-muted">
-                Price
-              </dt>
-              <dd className="mt-1 text-sm font-semibold text-foreground">
-                {formatPrice(event.amount)}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-mono uppercase tracking-wider text-muted">
-                Availability
-              </dt>
-              <dd
-                className={`mt-1 text-sm font-semibold ${
-                  isSoldOut ? "text-danger" : "text-foreground"
-                }`}
-              >
-                {event.availableSpots} / {event.totalSpots} spots
-              </dd>
-            </div>
-            <div className="col-span-2 border-t border-border/80 pt-2.5">
-              <dt className="font-mono uppercase tracking-wider text-muted">
-                Venue / Mode
-              </dt>
-              <dd className="mt-1 text-xs font-medium text-foreground">
-                {formatVenueSummary(event)}
-              </dd>
-            </div>
-            <div className="col-span-2 border-t border-border/80 pt-2.5">
-              <dt className="font-mono uppercase tracking-wider text-muted">
-                Schedule
-              </dt>
-              <dd className="mt-1 text-xs text-foreground">
-                <span>{formatEventDate(event.startDate)}</span>
-                <span className="mx-1.5 text-muted">to</span>
-                <span>{formatEventDate(event.endDate)}</span>
-              </dd>
-            </div>
-          </dl>
-        </div>
+        )}
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border px-6 py-4">
-        <Link
-          href={`/events/${event.id}`}
-          className="text-xs font-medium text-primary transition-colors hover:text-primary-hover"
-        >
-          View Details
-        </Link>
+      <div className="flex flex-1 flex-col p-4 sm:p-5">
+        {/* Event metadata */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-lg bg-primary-soft px-2.5 py-1 text-xs font-medium text-primary">
+            {event.eventType}
+          </span>
 
-        {isAdmin ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {onStatusChange ? (
-              <div className="flex items-center gap-2">
-                <label
-                  htmlFor={`status-select-${event.eventCode}`}
-                  className="sr-only"
-                >
-                  Status for {event.title}
-                </label>
-                <select
-                  id={`status-select-${event.eventCode}`}
-                  aria-label={`Change status for ${event.title}`}
-                  value={event.status}
-                  disabled={isStatusUpdating}
-                  onChange={(e) =>
-                    onStatusChange(event, e.target.value as EventStatus)
-                  }
-                  className="rounded-xl border border-border bg-surface-muted px-2.5 py-1.5 font-mono text-xs font-medium text-foreground outline-none transition-colors focus:border-primary disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {EVENT_STATUSES.map((statusOption) => (
-                    <option key={statusOption} value={statusOption}>
-                      {statusOption}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : null}
+          {event.category?.name && (
+            <span className="rounded-lg bg-surface-muted px-2.5 py-1 text-xs font-medium text-foreground">
+              {event.category.name}
+            </span>
+          )}
 
-            <button
-              type="button"
-              onClick={() => onEdit?.(event)}
-              className="rounded-xl border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-muted"
+          <span className="ml-auto text-sm font-semibold text-foreground">
+            {formatPrice(event.amount)}
+          </span>
+        </div>
+
+        {/* Title and description */}
+        <div className="mt-4">
+          <h2 className="line-clamp-1 font-serif text-xl font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary">
+            {event.title}
+          </h2>
+
+          <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted">
+            {event.description}
+          </p>
+        </div>
+
+        {/* Availability and actions */}
+        <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-4 mt-5">
+          <div>
+            <p className="text-xs text-muted">Availability</p>
+            <p
+              className={`mt-0.5 text-sm font-semibold ${
+                isSoldOut ? "text-danger" : "text-foreground"
+              }`}
             >
-              Edit
-            </button>
-            <button
-              type="button"
-              onClick={() => onDelete?.(event)}
-              className="rounded-xl border border-rose-200 bg-danger-soft px-3.5 py-1.5 text-xs font-medium text-danger transition-colors hover:bg-rose-100"
-            >
-              Delete
-            </button>
+              {isSoldOut
+                ? "Sold Out"
+                : `${event.availableSpots} / ${event.totalSpots} spots`}
+            </p>
           </div>
-        ) : null}
+
+          <Link
+            href={`/events/${event.id}`}
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
+          >
+            View More
+            <svg
+              className="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <path d="M5 12h14m-7-7 7 7-7 7" />
+            </svg>
+          </Link>
+        </div>
+
+        {/* Admin actions */}
+        {isAdmin && (
+          <div
+            className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {onStatusChange && (
+              <select
+                aria-label={`Change status for ${event.title}`}
+                value={event.status}
+                disabled={isStatusUpdating}
+                onChange={(e) =>
+                  onStatusChange(event, e.target.value as EventStatus)
+                }
+                className="min-w-0 rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-foreground outline-none focus:border-primary disabled:opacity-60"
+              >
+                {EVENT_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => onEdit?.(event)}
+                className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-muted"
+              >
+                Edit
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onDelete?.(event)}
+                className="rounded-lg border border-rose-200 bg-danger-soft px-3 py-1.5 text-xs font-medium text-danger hover:bg-rose-100"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </article>
   );

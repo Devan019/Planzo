@@ -3,15 +3,20 @@ import { describe, expect, it } from "vitest";
 import HomePage from "@/app/page";
 
 describe("HomePage", () => {
-  it("renders the foundation heading, status badge, and health endpoint link", () => {
+  it("renders the PLANZO hero wordmark and the three showcase feature sections", () => {
     render(<HomePage />);
 
     expect(
-      screen.getByRole("heading", { name: /event management system/i }),
+      screen.getByRole("heading", { name: /^PLANZO$/ }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Foundation Ready");
-
-    const healthLink = screen.getByRole("link", { name: /check \/api\/health/i });
-    expect(healthLink).toHaveAttribute("href", "/api/health");
+    expect(
+      screen.getByRole("heading", { name: /Manage every event\. Effortlessly\./i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /Your events\. Your AI assistant\./i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /Discover\. Book\. Experience\./i }),
+    ).toBeInTheDocument();
   });
 });

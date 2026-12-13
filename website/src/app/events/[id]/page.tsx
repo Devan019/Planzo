@@ -29,7 +29,7 @@ export async function EventDetailPageContent({
 
 export default function EventDetailPage({ params }: EventDetailPageProps) {
   return (
-    <main className="flex flex-1 flex-col items-center bg-background px-4 py-10 text-foreground sm:px-8 sm:py-12">
+    <main className="flex flex-1 flex-col items-center px-4 py-10 text-foreground sm:px-8 sm:py-12">
       <Suspense
         fallback={
           <div

@@ -47,7 +47,7 @@ describe("Authentication UI pages (E2E)", () => {
     mockGetCurrentUser.mockReset();
   });
 
-  it("renders LoginPage and navigates to /dashboard after successful login", async () => {
+  it("renders LoginPage and navigates to / after successful login", async () => {
     const user = userEvent.setup();
     mockSignIn.mockResolvedValue({ ok: true, error: null });
 
@@ -66,7 +66,7 @@ describe("Authentication UI pages (E2E)", () => {
     await user.click(screen.getByRole("button", { name: /sign in/i }));
 
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith("/dashboard");
+      expect(mockPush).toHaveBeenCalledWith("/");
       expect(mockRefresh).toHaveBeenCalledTimes(1);
     });
   });

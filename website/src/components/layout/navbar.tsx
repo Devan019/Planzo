@@ -1,9 +1,11 @@
+
 "use client";
 
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
+import { motion } from "framer-motion";
 
 function getNavLinkClasses(isActive: boolean): string {
   return isActive
@@ -35,7 +37,6 @@ function NavLinks({
   layout,
 }: NavLinksProps) {
   const isMobile = layout === "mobile";
-  const eventsHref = isAdmin ? "/events/organize" : "/events";
 
   return (
     <>
@@ -57,20 +58,24 @@ function NavLinks({
         />
       ) : isAuthenticated ? (
         <>
+          {isAdmin && (
+            <Link
+              href="/organize"
+              onClick={onNavigate}
+              className={getNavLinkClasses(pathname.startsWith("/organize"))}
+            >
+              Organize
+            </Link>
+          )}
+
           <Link
-            href="/dashboard"
-            onClick={onNavigate}
-            className={getNavLinkClasses(pathname === "/dashboard")}
-          >
-            Dashboard
-          </Link>
-          <Link
-            href={eventsHref}
+            href="/events"
             onClick={onNavigate}
             className={getNavLinkClasses(pathname.startsWith("/events"))}
           >
             Events
           </Link>
+
           <Link
             href="/bookings"
             onClick={onNavigate}
@@ -78,6 +83,7 @@ function NavLinks({
           >
             My Bookings
           </Link>
+
           <span
             className={`inline-flex items-center rounded-xl border border-border bg-surface text-sm font-medium text-foreground ${
               isMobile ? "px-3.5 py-2" : "px-3 py-1.5"
@@ -85,6 +91,7 @@ function NavLinks({
           >
             {displayName}
           </span>
+
           <button
             type="button"
             disabled={isLoggingOut}
@@ -105,6 +112,7 @@ function NavLinks({
           >
             Login
           </Link>
+
           <Link
             href="/register"
             onClick={onNavigate}
@@ -121,21 +129,25 @@ function NavLinks({
 export function Navbar() {
   const pathname = usePathname();
   const { data: session, status } = useSession();
+
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const isLoading = status === "loading";
   const isAuthenticated = status === "authenticated" && Boolean(session?.user);
+
   const isAdmin =
     isAuthenticated &&
     typeof session?.user?.role === "string" &&
     session.user.role.trim().toLowerCase() === "admin";
+
   const displayName =
     session?.user?.name?.trim() || session?.user?.email || "Account";
 
   async function handleLogout() {
     setIsLoggingOut(true);
     setIsMenuOpen(false);
+
     try {
       await signOut({ callbackUrl: "/" });
     } finally {
@@ -148,25 +160,34 @@ export function Navbar() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-xs">
+    <header className="planzo-navbar sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-xs">
       <nav
         aria-label="Primary"
         className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-3.5 sm:px-8"
       >
+        {/* Animated Planzo Logo */}
         <Link
           href="/"
           onClick={closeMenu}
           className="inline-flex items-center gap-2.5 text-xl font-medium tracking-tight text-foreground"
         >
-          <span
+          <motion.div
             aria-hidden="true"
+            animate={{ y: [0, -3, 0] }}
+            transition={{
+              duration: 3,
+              repeat: Infinity,
+              ease: "easeInOut",
+            }}
             className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-xs font-semibold text-white"
           >
             P
-          </span>
+          </motion.div>
+
           <span className="font-serif">Planzo</span>
         </Link>
 
+        {/* Mobile Menu Toggle */}
         <button
           type="button"
           aria-label="Toggle navigation menu"
@@ -192,6 +213,7 @@ export function Navbar() {
           </svg>
         </button>
 
+        {/* Desktop Navigation */}
         <div className="hidden items-center gap-2 md:flex">
           <NavLinks
             pathname={pathname}
@@ -206,6 +228,7 @@ export function Navbar() {
         </div>
       </nav>
 
+      {/* Mobile Navigation */}
       {isMenuOpen ? (
         <div
           data-testid="mobile-nav-menu"

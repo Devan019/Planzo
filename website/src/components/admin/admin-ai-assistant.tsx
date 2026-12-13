@@ -638,7 +638,7 @@ export function AdminAiAssistant({
 
       <form
         onSubmit={handleFormSubmit}
-        className="flex items-end gap-2 rounded-2xl border border-border bg-background p-2 focus-within:border-primary"
+        className="flex items-end gap-2 rounded-2xl border border-border p-2 focus-within:border-primary"
       >
         <label htmlFor="admin-ai-prompt" className="sr-only">
           Message assistant
