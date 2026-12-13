@@ -38,6 +38,11 @@ function getInitialOAuthError(): string | null {
   );
 }
 
+const DEMO_CREDENTIALS = [
+  { label: "Admin", email: "admin@planzo.in", password: "Admin@1234" },
+  { label: "User", email: "aarav.sharma@planzo.in", password: "User@1234" },
+] as const;
+
 export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -205,6 +210,28 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
           {isSubmitting ? "Signing in..." : "Sign in"}
         </button>
       </form>
+
+      <div className="rounded-xl border border-border bg-surface-muted px-4 py-3">
+        <p className="mb-2 text-xs font-medium text-muted">Demo credentials</p>
+        <div className="flex flex-col gap-1.5">
+          {DEMO_CREDENTIALS.map((cred) => (
+            <button
+              key={cred.email}
+              type="button"
+              disabled={isBusy}
+              onClick={() => {
+                setEmail(cred.email);
+                setPassword(cred.password);
+                setError(null);
+              }}
+              className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <span className="text-xs font-medium text-foreground">{cred.label}</span>
+              <span className="text-xs text-muted">{cred.email}</span>
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
