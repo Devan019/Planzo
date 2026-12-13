@@ -18,8 +18,8 @@ export const options = {
   },
 };
 
-const EVENT_ID = "6b1b49f52f559096c99684ad";
-const USER_A_COOKIE = "authjs.session-token=eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2Q0JDLUhTNTEyIiwia2lkIjoiLTFVWDl1NmNoVTVsWFFkN2ZtYkZjMC0yWHFxYmZXSjNibjdFNGQwUDdITGFCWlp1TFNEWGZCWkZnNjVmeHo1Uk1tTG14eEhvdG1yNDhySGdXbU9BRHcifQ..7AgWuHoEoEQXBNpCfK2w1A.m3C89rNUNKls1eMYnTwC3xvSDiQBbg0XSQNtaFw1GCLdb9GKmD5QKztYUNsr1RvVAPlb5cgFZQ1VQgk3JKZY6IZjL0rDcaYiqmKfu24-zq6N589jA3ozJjnEbvUlKN1nl6z9YMNXPDIrgvlv14m9Bf2qHWxWGKOzdbEbg4w-wbEQSIsMcjbjMQx2uHg-o6RAZr5gWpPvP9V1OJ_JGcWEkptR2IikMM8OUDtUFg7nRTbls_GQXxMghyQcbkFLSmbZ4yjBUU9_CprgufMuohZU7KdNWCz4x_gGo5cj9rMLxunJdbwl9oRJi8_nxisZhXsJUMMhBMLdY18n1OlmthMk0jGUus6inPhwZ1wSQ-jcr5LE1dZAOYilAaMKcS5YU2AiAf7STqu7opVvZvncs5AIPydSLD_v0mHScDkfiOtV9TDn8gbptTLf9Q52RlHPYivo3ym0GjR8ZFCR5n6ZMkw_qhg6OzdUdF_GeYcP8fD1mvvfkzh2kZ6D3iyGTZR3lvUXNEgspEXgbtTgn0Jc6Ns5H4dnwc7VtSh-DT4CtPaiKykGwWYwUa5_bXuNiiyQMtnHqJ7Bgt18dJIJdtvgvGrIqjswQJhPrghqlPfdyE-XesaduFmWh2_jNJMVksK1yskZ.LezvTgLft9dCpULpF6xznoD_spPxOV7bxIUtNR61j9o";
+const EVENT_ID = "id";
+const USER_A_COOKIE = "authjs.session-token=token";
 
 // Deliberately fixed key across all VUs to simulate retries / double-clicks
 const FIXED_IDEMPOTENCY_KEY = "idem-test-key-001";
@@ -29,7 +29,7 @@ export default function () {
     tickets: 1,
     attendees: [
       {
-        name: "Devan Chauhan",
+        name: "nname",
         email: "delivered@resend.dev",
         contactNo: "9876543210",
       },

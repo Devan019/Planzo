@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {v4 as uuidv4} from "uuid";
 
 const {
   mockAuth,
@@ -58,6 +59,7 @@ vi.mock("@/models/booking", () => ({
   BOOKING_STATUSES: ["PENDING", "CONFIRMED", "CANCELLED", "EXPIRED"],
   Booking: {
     create: mockBookingCreate,
+    findOne: vi.fn().mockResolvedValue(null),
   },
 }));
 
@@ -376,6 +378,9 @@ describe("POST /api/events/:id/book — Resend ticket confirmation emails", () =
   });
 
   it("does not send duplicate emails when booking requests with the same ticket set / idempotency key are retried", async () => {
+    
+    const idempotencyKey = uuidv4();
+
     storedEvent.availableSpots = 1;
 
     const attendeePayload = {
@@ -392,13 +397,13 @@ describe("POST /api/events/:id/book — Resend ticket confirmation emails", () =
     const [firstRes, secondRes] = await Promise.all([
       POST(
         createBookRequest(EVENT_ID, attendeePayload, {
-          "Idempotency-Key": "idem-book-req-001",
+          "Idempotency-Key": idempotencyKey,
         }),
         createContext(EVENT_ID),
       ),
       POST(
         createBookRequest(EVENT_ID, attendeePayload, {
-          "Idempotency-Key": "idem-book-req-001",
+          "Idempotency-Key": idempotencyKey,
         }),
         createContext(EVENT_ID),
       ),

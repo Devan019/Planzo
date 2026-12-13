@@ -47,12 +47,12 @@ async function buildIdempotentReplayResponse(
       ),
       ...(currentEvent
         ? {
-            event: {
-              id: currentEvent._id.toString(),
-              availableSpots: currentEvent.availableSpots,
-              totalSpots: currentEvent.totalSpots,
-            },
-          }
+          event: {
+            id: currentEvent._id.toString(),
+            availableSpots: currentEvent.availableSpots,
+            totalSpots: currentEvent.totalSpots,
+          },
+        }
         : {}),
       idempotentReplay: true,
     },
@@ -351,18 +351,18 @@ export async function POST(
     );
   } catch (error: unknown) {
     if (session) {
-      await session.abortTransaction().catch(() => {});
+      await session.abortTransaction().catch(() => { });
     } else {
       if (createdBookingWithoutTxId) {
         await Booking.deleteOne({ _id: createdBookingWithoutTxId }).catch(
-          () => {},
+          () => { },
         );
       }
       if (reservedSeatsWithoutTx) {
         await Event.findOneAndUpdate(
           { _id: id },
           { $inc: { availableSpots: tickets } },
-        ).catch(() => {});
+        ).catch(() => { });
       }
     }
 
@@ -406,13 +406,20 @@ export async function POST(
       );
     }
 
+    console.error("[BOOKING ERROR]", {
+      message: error instanceof Error ? error.message : error,
+      stack: error instanceof Error ? error.stack : undefined,
+      name: error instanceof Error ? error.name : undefined,
+      code: (error as any)?.code,
+    });
+
     return NextResponse.json(
       { error: "Unable to complete booking at this time." },
       { status: 500 },
     );
   } finally {
     if (session) {
-      await session.endSession().catch(() => {});
+      await session.endSession().catch(() => { });
     }
   }
 }
