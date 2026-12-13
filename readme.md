@@ -9,8 +9,10 @@
 - [Business Rules & Enforcement](#business-rules--how-they-are-enforced)
 - [Folder Structure](#folder-structure)
 - [Screenshots](#screenshots)
-- [Getting Started](#getting-started)
+- [CI/CD](#cicd)
+- [Test Report](#test-report)
 - [Demo Credentials](#demo-credentials)
+- [Getting Started](#getting-started)
 - [My AI Usage](#my-ai-usage)
 
 ---
@@ -526,6 +528,121 @@ C:\Planzo\
 | Agent Launcher | Agent Chat |
 |---|---|
 | ![AI Agent](ScreenShots/ai%20agent.png) | ![AI Agent Chat](ScreenShots/ai%20agent%20chat.png) |
+
+### CI/CD Pipeline
+| GitHub Actions |
+|---|--|
+| ![CI/CD](ScreenShots/ci-cd-2.png) | ![PR MERGE](ScreenShots/ci-cd.png) |
+
+---
+
+## CI/CD
+
+Planzo uses a single GitHub Actions workflow defined in `.github/workflows/ci.yml` that runs on every push and pull request targeting `main`.
+
+### Pipeline Steps
+
+```
+Push / PR to main
+       │
+       ▼
+┌─────────────────────────────────────┐
+│   Job: Run Tests (ubuntu-latest)    │
+│                                     │
+│  1. Checkout Repository             │
+│     actions/checkout@v4             │
+│                                     │
+│  2. Setup Node.js 22                │
+│     actions/setup-node@v4           │
+│     (npm cache keyed on             │
+│      website/package-lock.json)     │
+│                                     │
+│  3. Install Dependencies            │
+│     npm ci                          │
+│                                     │
+│  4. Run Tests                       │
+│     npm run test                    │
+│     (Vitest — unit +                │
+│      integration + e2e)             │
+│                                     │
+│  5. Build Project                   │
+│     npm run build                   │
+│     (Next.js production build)      │
+└─────────────────────────────────────┘
+       │
+       ▼
+  ✅ All steps pass → safe to deploy
+  ❌ Any step fails → PR blocked
+```
+
+### What it protects
+
+- **Tests must pass** before any code lands on `main`. A failing unit test, integration test, or type error blocks the merge.
+- **Production build must succeed** — a build failure (broken import, missing env type, etc.) is caught in CI before it ever reaches a deployment environment.
+- **npm ci** (not `npm install`) is used so the lockfile is strictly respected and no dependency drift is possible in CI.
+- **npm cache** is restored between runs using the lockfile as the cache key, keeping install times fast.
+
+### Workflow trigger
+
+```yaml
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+```
+
+Both direct pushes and PR merges to `main` are gated, so the pipeline runs regardless of how code arrives on the branch.
+
+---
+
+## Test Report
+
+The full test report is in **[TEST-REPORT.md](./TEST-REPORT.md)**.
+
+### Summary
+
+| Metric | Value |
+|---|---|
+| Test files | 74 |
+| Total tests | **481** |
+| Passed | **481** |
+| Failed | 0 |
+| Duration | 48.47s |
+| Runner | Vitest v5.1.2 |
+
+All 481 tests pass with zero failures. Run them yourself:
+
+```bash
+cd website
+npm run test
+```
+
+### Test categories
+
+| Category | Files | Tests |
+|---|---|---|
+| Unit — `src/` (models, lib, components, tools) | 42 | 262 |
+| Integration — `tests/integration/` (API routes) | 25 | 177 |
+| Unit — `tests/unit/` (AI tools, Groq adapter) | 3 | 28 |
+| End-to-end — `tests/e2e/` (UI + health) | 4 | 14 |
+| **Total** | **74** | **481** |
+
+### Business rules tested
+
+Every business rule has direct integration test coverage:
+
+| Rule | Key assertion |
+|---|---|
+| Unique event code | Duplicate `eventCode` rejected with 409 |
+| Ticket count validation | Fractional / zero / over-capacity rejected with 400 |
+| No past-event bookings | `startDate` passed → 400 |
+| Booking record completeness | `totalAmount = price × tickets` verified at write time |
+| Owner-only cancellation | Different user → 403 |
+| Pre-start-only cancellation | Event started → 400 |
+| No double cancellation | Second cancel → 409 |
+| Seat restoration | `availableSpots` incremented by `totalTickets` on cancel |
+| Atomic rollback | Simulated failures leave `availableSpots` and booking records unchanged |
 
 ---
 
